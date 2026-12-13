@@ -4,4 +4,5 @@
 - **Not done:** everything after slice 1 of PLAN.md (Verlauf chart, goals, routines, Freigaben, import, ...). Delete asks a plain question: no undo toast (the table has no bin).
 - **Decided by the owner (2026-12-13, through the coordinator):** build now; health keeps the meal log and cook writes "eaten" on the person's press; shared PostgreSQL by default, switchable to an own database, as in every app.
 - **Open for the owner:** making the repository public (then the full test runs on GitHub).
-- **Next:** look at Heute at 375 px and wide, light and dark; slice 2 (Verlauf per kind).
+- **Built but never compiled:** the devq queue was full all evening; slice 1 has not been through a build, the tests or the walkthrough yet.
+- **Next step (in this order):** (1) `devq nice -n 10 bash base/tools/check.sh` on `slice-1-entries` and fix what it finds (expect compile errors); (2) look at Heute, new entry and one kind at 375 px and wide, light and dark; (3) merge `slice-1-entries` into `dev` and push; (4) slice 2 of PLAN.md (Verlauf per kind with chart). Base dev.9 exists; sync after slice 1.
