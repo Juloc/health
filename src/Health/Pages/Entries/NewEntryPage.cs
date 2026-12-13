@@ -18,7 +18,7 @@ public sealed class NewEntryPage(CreateEntry create, Zones zones) : Page
         if (Kinds.Find(c.Query("kind")) is { } kind) _kind = kind.Key;
         var zone = zones.For(c.Caller);
         _zone = zone.Id;
-        var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone);
+        var now = TimeZoneInfo.ConvertTime((c.Request.HttpContext.RequestServices.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System).GetUtcNow(), zone)         // the clock of the host (CODE-05);
         _date = now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         _time = now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         return ValueTask.CompletedTask;
