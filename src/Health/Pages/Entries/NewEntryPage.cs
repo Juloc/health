@@ -8,7 +8,7 @@ namespace Health.Entries;
 /// (FORM-02); a good one saves and leads to Heute (or to the list the person came from) with a hint. The kind may be preset by <c>?kind=weight</c>; no value is ever part of an address.
 /// </summary>
 [Page("/entries/new", Perms.Write)]
-public sealed class NewEntryPage(CreateEntry create, Zones zones) : Page
+public sealed class NewEntryPage(CreateEntry create, Zones zones, TimeProvider? clock = null) : Page
 {
     private string _kind = Kinds.Weight, _date = "", _time = "", _zone = "UTC", _back = "/";
 
@@ -18,7 +18,7 @@ public sealed class NewEntryPage(CreateEntry create, Zones zones) : Page
         if (Kinds.Find(c.Query("kind")) is { } kind) _kind = kind.Key;
         var zone = zones.For(c.Caller);
         _zone = zone.Id;
-        var now = TimeZoneInfo.ConvertTime((c.Request.HttpContext.RequestServices.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System).GetUtcNow(), zone)         // the clock of the host (CODE-05);
+        var now = TimeZoneInfo.ConvertTime((clock ?? TimeProvider.System).GetUtcNow(), zone);         // the clock of the host (CODE-05)
         _date = now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         _time = now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         return ValueTask.CompletedTask;
