@@ -1,7 +1,10 @@
 -- Rows for the page budget test (PageBudgetTests): run once, before the pages are asked, with the id of the test person as $1.
 -- Made-up data only (SEC-06). Every list of the app should have 10 000 rows here, so a page that asks in a loop or draws everything is red.
--- The app replaces this file together with its example feature.
-insert into sk_items (id, user_id, title, note, done, created_at, due)
--- one in ten has a due day, spread over four years, so a month holds a few dozen: the timeline reads one month, never the table
-select gen_random_uuid(), $1, 'Item ' || g || ' & more', 'Note ' || g, g % 3 = 0, now() - g * interval '1 minute', case when g % 10 = 0 then date '2025-01-01' + (g % 1500) end
-from generate_series(1, 10000) g;
+-- 10 000 entries spread over the seven kinds, a few a day, so Heute reads the newest of each kind and a list of one kind pages through about 1 400 rows.
+insert into entries (id, user_id, kind, at, day, value, value2, source, note)
+select gen_random_uuid(), $1, k.kind, now() - g * interval '37 minutes', (now() - g * interval '37 minutes')::date,
+       case k.kind when 'weight' then 70 + g % 15 when 'sleep' then 5 + (g % 40) / 10.0 when 'pulse' then 50 + g % 20 when 'bp' then 110 + g % 30
+                   when 'steps' then 3000 + g % 9000 when 'water' then 1 + (g % 25) / 10.0 else 1 + g % 5 end,
+       case when k.kind = 'bp' then 70 + g % 20 end, 'hand', case when g % 9 = 0 then 'A note ' || g end
+from generate_series(1, 10000) g
+cross join lateral (select (array['weight', 'sleep', 'pulse', 'bp', 'steps', 'water', 'mood'])[1 + g % 7] as kind) k;

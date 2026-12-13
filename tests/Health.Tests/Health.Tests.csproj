@@ -15,7 +15,7 @@
     <ProjectReference Include="..\..\src\Health\Health.csproj" />
     <!-- the guard of the database tests (TEST-01) lies one folder up, as new-app.sh writes it -->
     <Compile Include="..\TestDbGuard.cs" Link="TestDbGuard.cs" />
-    <!-- the rows of the page budget test: made-up data, 10 000 of them -->
-    <None Include="budget-seed.sql" CopyToOutputDirectory="PreserveNewest" />
+    <!-- the rows of the page budget test (10 000 made-up rows) and of the entry tests -->
+    <None Include="*.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

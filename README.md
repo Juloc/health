@@ -1,12 +1,12 @@
 # Gesundheit
 
-Gesundheit is a small self-hosted list of things to remember, for you and the people you invite: on your phone or in any browser.
+Gesundheit is your own health record, kept on your own server: body values, training and routines, private by default. You write down a value (weight, sleep, resting pulse, blood pressure, steps, water, mood) in a few seconds, and the start page "Heute" shows your latest values with a small line of the last few. Only you see your values; nobody else, not even the person who runs the app, reads them through it.
 
 ## What it does
 
-- **Write it down in seconds.** A thing to remember has a title and a note; the list shows the newest first.
-- **Find it again.** Open any entry for its details, change it or delete it.
-- **Share the app safely.** You invite people by a link; everyone signs in with a password and an authenticator app.
+- **Write a value down.** Pick the kind, type the value, and the day and time are filled in for now. Blood pressure takes both numbers; sleep can be typed as 7:10.
+- **See today at a glance.** "Heute" lists the latest value of each kind with a small line of the last seven, and leads to the full list of that kind, newest first, where you can delete an entry.
+- **Keep it private.** Every value belongs to the person who wrote it.
 - **Use it like an app.** Install it on the home screen of your phone; it follows your light or dark setting and speaks German and English.
 
 ## Install

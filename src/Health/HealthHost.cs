@@ -4,12 +4,12 @@ using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
-using Base.Web.Settings;
+using Health.Entries;
 
 namespace Health;
 
 /// <summary>
-/// The start app's own part of an app on 1.0: its definition (id, name, roles with their permissions, migrations) and the four calls of the base. Everything else (the data sources,
+/// The app's own part of an app on 1.0: its definition (id, name, roles with their permissions, migrations) and the four calls of the base. Everything else (the data sources,
 /// the accounts, the door, the guard, the headers, the texts and files) is the base's.
 /// </summary>
 public static class HealthHost
@@ -22,27 +22,20 @@ public static class HealthHost
     public static BaseAppOptions Options => new(AppIdValue, "Gesundheit", typeof(HealthHost).Assembly)
     {
         Migrations = [Migrations],
-        Description = new Localized("A small list of things to remember.", "Eine kleine Liste von Dingen, die man nicht vergessen will."),
-        Icon = "bookmark",
-        // the file part (decision 407): a person keeps files, attaches them to an entry and shares one by link; the page /files is in the menu
-        Files = new FilesOptions(),
-        // the one setting of the list: the person's own filter, which is also the default of the "open only" choice
-        Settings = [SettingRule.Bool("items.hideDone", SettingScope.Person)],
-        // the menu: the list, and the settings at the foot (and in the person menu)
+        Description = new Localized("Your own health record: body values, training and routines, private by default", "Deine eigene Gesundheitsakte: Körperwerte, Training und Routinen, standardmäßig privat"),
+        Icon = "activity",
+        // the menu: Heute (the start page) and Verlauf (the weight first), and the settings at the foot (and in the person menu)
         Places =
         [
-            new("/overview", "nav.overview", "activity", "items.read"),
-            new("/", "nav.items", "list", "items.read"),
-            new("/timeline", "nav.timeline", "calendar", "items.read"),
-            new("/ask", "nav.ask", "spark", "items.read"),
-            new(FilePaths.List, "nav.files", "folder", Permissions.Session),
+            new("/", "nav.today", "activity", Perms.Read),
+            new("/kind/weight", "nav.history", "list", Perms.Read),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
+        // the one table of SEC-03. The administrator holds every permission for the person they are, and the services name the owner of every row, so no role reads the rows of another person (docs/PLAN.md, "Privacy")
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
-            new("member", new Localized("Member", "Mitglied"), ["items.read", "items.write"]),
-            new("viewer", new Localized("Viewer", "Leser"), ["items.read"]),
+            new("member", new Localized("Member", "Mitglied"), [Perms.Read, Perms.Write]),
         ],
     };
 
@@ -51,9 +44,6 @@ public static class HealthHost
 
     /// <summary>The command-line flag that makes the start app offer connect with <see cref="ConnectDemo"/>. Off by default: without it <c>/connect</c> and <c>/api/connect/…</c> are not there.</summary>
     public const string ConnectDemoFlag = "--connect-demo";
-
-    /// <summary>The flag that gives the start app a desk with three made-up apps (decision 398): the search of the desktop at <c>/desk/search</c>, shown in the catalogue's demo desk. It needs connect, so it turns that on too.</summary>
-    public const string DeskDemoFlag = "--desk-demo";
 
     /// <summary>
     /// Makes the app. The connection string comes from the setting BASE_DB. <paramref name="configure"/> lets a test change the host (for example the test server); <paramref name="options"/> lets it
@@ -64,26 +54,11 @@ public static class HealthHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         var definition = options is null ? Options : options(Options);
-        if (args.Contains(ConnectDemoFlag) || args.Contains(DeskDemoFlag)) definition = definition with { Connect = ConnectDemo };
-        if (args.Contains(DeskDemoFlag))
-            definition = definition with { Desk = new Base.Web.Desk.DeskOptions { OwnPlaces = true, Apps = _ => [new("todo", "Todo", "/icon.svg", "/", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar"), new("notes", "Notes", "/icon.svg", "https://notes.example.com/", Symbol: "school")] } };
-        builder.Services.AddBinPurge("sk_items");        // the housekeeping of the bin (decision 484): what went into it more than 30 days ago is removed
-        builder.Services.AddScoped<IHintNames, Items.ItemHintNames>();        // the name in the toast of a delete (decision 571): the title, only if the person may read the entry
+        if (args.Contains(ConnectDemoFlag)) definition = definition with { Connect = ConnectDemo };
         builder.AddBase(definition);
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
-        // the live channel as an app uses it: a stream of "the list changed" for the person who asks, and a write that publishes it (the notification after a committed write, in this process)
-        app.MapLiveStream("/api/live/items", "items.read", caller => "items:" + caller.UserId);
-        var live = app.Services.GetRequiredService<LiveHub>();
-        app.Services.GetRequiredService<WriteNotifier>().Subscribe(done =>
-        {
-            if (done.UserId is { } user && done.Service.Namespace == typeof(HealthHost).Namespace + ".Items" && done.Service.Name is "CreateItem" or "UpdateItem" or "DeleteItem" or "TrashItem" or "UndoTrashItem" or "SetItemDone" or "DeleteItems" or "ApiCreateItem")
-            {
-                live.Publish("items:" + user, "changed");
-                live.PublishRegion("items:" + user, "counts");
-            }
-        });
         return app;
     }
 
