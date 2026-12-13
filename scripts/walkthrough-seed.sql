@@ -1,14 +1,18 @@
 -- Rows for the walkthrough (tools/walkthrough.sh): run once in its throwaway database, after the test account exists.
 -- Made-up data only (SEC-06). Every list and table is walked with rows in it, one title long enough to wrap on a phone, and notes on some.
-insert into sk_items (id, user_id, title, note, done, created_at, due)
-select ('00000000-0000-7000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid, u.id,
-       (array['Water the plants', 'Call the plumber about the kitchen tap', 'Renew the library card', 'Book the train to the coast',
-              'A long title that has to wrap on a phone because it says rather more than a title usually does'])[1 + n % 5],
-       case when n % 3 = 0 then 'A note with a few words, so the detail page has something to show.' else '' end,
-       n % 4 = 0, now() - make_interval(hours => n * 90),
-       -- two thirds are due, spread over this month, so the timeline is walked with days that hold one, several and no entry
-       case when n % 3 <> 0 then date_trunc('month', current_date)::date + (n * 2 % 27) end
-from generate_series(1, 14) as n, (select id from users order by created_at limit 1) as u;
+-- Body values of the first person for Heute and the list of a kind: all seven kinds, several rows each, a note on some, one note long enough to wrap on a phone, a day with more than one entry. Made-up values.
+insert into entries (id, user_id, kind, at, day, value, value2, source, note)
+select gen_random_uuid(), u.id, k.kind, t.at, t.at::date,
+       case k.kind when 'weight' then 81.2 - g.n * 0.3 when 'sleep' then 6 + (g.n % 4) * 0.5 when 'pulse' then 62 - g.n % 5 when 'bp' then 118 + g.n % 7
+                   when 'steps' then 4000 + g.n * 610 when 'water' then 1.2 + (g.n % 5) * 0.2 else 1 + g.n % 5 end,
+       case when k.kind = 'bp' then 76 + g.n % 5 end,
+       case when g.n % 6 = 5 then 'import:walkthrough' else 'hand' end,
+       case when g.n % 4 = 1 then 'A note with a few words.'
+            when g.n = 3 then 'A long note that has to wrap on a phone because it says rather more than a note usually does, with enough words to need a third line.' end
+from unnest(array['weight', 'sleep', 'pulse', 'bp', 'steps', 'water', 'mood']) with ordinality as k(kind, ord)
+cross join generate_series(0, 8) as g(n)
+cross join lateral (select now() - make_interval(hours => g.n * 22 + k.ord::int) as at) t
+cross join (select id from users order by created_at limit 1) u;
 
 -- Three more people for the people pages: one active, one blocked, one invited who has no link any more (a link is a secret nobody can write into a file). Made-up names, no password and no key that anybody could use.
 insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values
@@ -37,43 +41,12 @@ from (values
 ) as t(n, id, person_id, name, read_only, ends, used, revoked)
 cross join (select id from users order by created_at limit 1) as u;
 
--- What an AI may do without asking, and what it did (1.3, TOOL-03): the first person freed one tool and set another to "do it and tell me"; the history holds five calls of the tool door (a read, a freed write, a write that was done and told and can be undone,
--- one that was undone, and a delete that had to ask). Made-up names and ids; the ids name no entry.
-insert into freed_tools (user_id, tool, mode, freed_at)
-select u.id, t.tool, t.mode, now() - interval '2 days' from (select id from users order by created_at limit 1) u,
-  (values ('create_item', 'free'), ('set_item_done', 'do_and_tell')) as t(tool, mode);
-insert into account_audit (at, user_name, event, detail, ip)
-select now() - t.ago, u.name, t.event, t.detail, '192.0.2.10'
-from (select name from users order by created_at limit 1) u,
-(values
-  (interval '5 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=read_items result=ok'),
-  (interval '4 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=create_item result=ok mode=freed id=00000000-0000-7000-8000-0000000000f1'),
-  (interval '3 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=set_item_done result=ok mode=do_and_tell id=00000000-0000-7000-8000-0000000000f2'),
-  (interval '2 hours', 'tool.call', 'via=token client=Claude_on_the_laptop tool=set_item_done result=ok mode=do_and_tell id=00000000-0000-7000-8000-0000000000f3'),
-  (interval '90 minutes', 'tool.undo', 'of=0 tool=set_item_done'),
-  (interval '1 hour', 'tool.call', 'via=token client=Claude_on_the_laptop tool=delete_item result=approval_needed')
-) as t(ago, event, detail);
-update account_audit set detail = 'of=' || (select id from account_audit where event = 'tool.call' and detail like '%0000000000f3%') || ' tool=set_item_done' where event = 'tool.undo' and detail = 'of=0 tool=set_item_done';
-
 -- Notifications of the first person (SHELL-05, decision 399): three apps, one read, a warning and a danger one, a link and one without, one long body, so the page, the centre and the sheet are walked with a list in it. Made-up text.
 insert into notifications (user_id, app, kind, title, body, link, level, created_at, read_at)
 select u.id, t.app, t.kind, t.title, t.body, t.link, t.level, now() - t.ago, t.read_at
 from (select id from users order by created_at limit 1) as u, (values
-  ('health', 'item.done', 'One entry ticked off', 'Well done.', '/', 'ok', interval '5 minutes', null::timestamptz),
+  ('health', 'entry.saved', 'An entry was saved', 'Made up for the walkthrough.', '/', 'ok', interval '5 minutes', null::timestamptz),
   ('health', 'backup.late', 'The backup is late', 'It has not run since yesterday evening; a long line so the row has to wrap on a phone and still reads well.', '/settings', 'warn', interval '3 hours', null),
   ('calendar', 'sync.failed', 'The calendar could not be read', 'The address answered with an error.', 'https://calendar.example/status', 'danger', interval '1 day', null),
   ('notes', 'note.shared', 'A note was shared with you', '', null, 'info', interval '2 days', now() - interval '1 day')
 ) as t(app, kind, title, body, link, level, ago, read_at);
-
--- Files for the file part (decision 407, the pages /files, /files/<id>/share and the list on the first entry): four made-up files, three attached to the first entry, one of the person alone, and one live link. No bytes are on disk for them (a download is not walked); the hashes are filler.
-insert into files (id, user_id, owner_key, name, media_type, declared_type, size, sha256, created_at)
-select ('00000000-0000-7000-8000-0000000000f' || n)::uuid, u.id,
-       case when n <= 3 then 'item:00000000-0000-7000-8000-000000000001' else '' end,
-       (array['receipt-march.pdf', 'photo of the tap.png', 'notes.txt', 'a-file-with-a-rather-long-name-that-has-to-wrap-on-a-phone-because-it-says-more-than-a-name-usually-does.zip'])[n],
-       (array['application/pdf', 'image/png', 'text/plain', 'application/zip'])[n],
-       (array['application/pdf', 'image/png', 'text/plain', 'application/zip'])[n],
-       (array[184320, 2411724, 1536, 73400320])[n], sha256(convert_to('seed-file-' || n, 'UTF8')), now() - make_interval(hours => n * 5)
-from generate_series(1, 4) as n, (select id from users order by created_at limit 1) as u;
-insert into file_links (id, file_id, user_id, token_hash, created_at, expires_at, max_downloads, downloads)
-select '00000000-0000-7000-8000-0000000000f9'::uuid, '00000000-0000-7000-8000-0000000000f1'::uuid, u.id, sha256(convert_to('seed-link-not-a-token', 'UTF8')), now() - interval '1 day', now() + interval '6 days', 5, 2
-from (select id from users order by created_at limit 1) as u;
