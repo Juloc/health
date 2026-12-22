@@ -110,7 +110,7 @@ public class RoutineTests
         Assert.Single(await Ticks(kit, owner, id, today, today));
         var done = await Send(kit, kit.Get("/", owner.Session));
         Assert.Contains($"/routines/{id:D}/untick", done.Html);
-        Assert.Contains("1 of 3 this week", done.Html);
+        Assert.Contains("1 von 3 diese Woche", done.Html);
 
         Assert.Equal(HttpStatusCode.SeeOther, (await Send(kit, Post($"/routines/{id:D}/untick", owner.Session, ("day", today)))).Status);
         Assert.Empty(await Ticks(kit, owner, id, today, today));

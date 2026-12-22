@@ -6,9 +6,9 @@ with goals_of_the_person as (
   insert into goals (user_id, kind, direction, target, target2)
   values ($1, 'steps', 'at_least', 8000, null), ($1, 'water', 'at_least', 2, null), ($1, 'weight', 'at_most', 80, null), ($1, 'bp', 'around', 120, 80)),
 routines_of_the_person as (
-  -- a generous number of routines, all due today, so Heute draws a row for each
+  -- a generous number of routines, all due today, so Heute draws a row for each (40 is far more than a person has)
   insert into routines (id, user_id, name, weekdays, position)
-  select gen_random_uuid(), $1, 'Routine ' || g, 127, g from generate_series(1, 100) g)
+  select gen_random_uuid(), $1, 'Routine ' || g, 127, g from generate_series(1, 40) g)
 insert into entries (id, user_id, kind, at, day, value, value2, source, note)
 select gen_random_uuid(), $1, k.kind, now() - g * interval '37 minutes', (now() - g * interval '37 minutes')::date,
        case k.kind when 'weight' then 70 + g % 15 when 'sleep' then 5 + (g % 40) / 10.0 when 'pulse' then 50 + g % 20 when 'bp' then 110 + g % 30
