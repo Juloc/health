@@ -70,3 +70,13 @@ insert into routine_days (routine_id, user_id, day)
 select r.id, r.user_id, current_date - g.n
 from routines r cross join generate_series(0, 120) as g(n)
 where (r.position = 1 and g.n % 3 = 0) or (r.position = 3 and g.n % 9 = 1);
+
+-- Training of the first person: several types over this week and the last, one long note that wraps on a phone, and the weekly goal. Made-up values.
+insert into workouts (id, user_id, type, started_at, day, minutes, distance_m, note)
+select gen_random_uuid(), u.id, t.type, now() - make_interval(hours => t.hours), (now() - make_interval(hours => t.hours))::date, t.minutes, t.distance_m, t.note
+from (select id from users order by created_at limit 1) as u,
+  (values (1, 'run', 30, 5200, 'A note with a few words.'), (2, 'yoga', 20, null::int, null::text), (26, 'bike', 75, 24000, null),
+          (50, 'strength', 45, null, 'A long note that has to wrap on a phone because it says rather more than a note usually does, with enough words to need a third line.'),
+          (75, 'swim', 40, 1500, null), (100, 'walk', 60, 4300, null), (190, 'other', 25, null, null)) as t(hours, type, minutes, distance_m, note);
+insert into goals (user_id, kind, direction, target)
+select id, 'workout', 'at_least', 150 from users order by created_at limit 1;

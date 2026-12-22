@@ -4,7 +4,12 @@
 with goals_of_the_person as (
   -- goals, so Heute draws its rings and the page of a kind its goal line (one statement: the script takes one parameter)
   insert into goals (user_id, kind, direction, target, target2)
-  values ($1, 'steps', 'at_least', 8000, null), ($1, 'water', 'at_least', 2, null), ($1, 'weight', 'at_most', 80, null), ($1, 'bp', 'around', 120, 80)),
+  values ($1, 'steps', 'at_least', 8000, null), ($1, 'water', 'at_least', 2, null), ($1, 'weight', 'at_most', 80, null), ($1, 'bp', 'around', 120, 80), ($1, 'workout', 'at_least', 150, null)),
+workouts_of_the_person as (
+  -- 10 000 training, every 37 minutes back, so the current week is full and the page is bounded
+  insert into workouts (id, user_id, type, started_at, day, minutes, distance_m, note)
+  select gen_random_uuid(), $1, (array['run', 'walk', 'bike', 'strength', 'swim', 'yoga', 'other'])[1 + g % 7], now() - g * interval '37 minutes', (now() - g * interval '37 minutes')::date, 1 + g % 90, case when g % 2 = 0 then 1000 + g % 9000 end, case when g % 9 = 0 then 'A note ' || g end
+  from generate_series(1, 10000) g),
 routines_of_the_person as (
   -- a generous number of routines, all due today, so Heute draws a row for each (40 is far more than a person has)
   insert into routines (id, user_id, name, weekdays, position)

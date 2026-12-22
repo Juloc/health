@@ -61,3 +61,10 @@
 /settings/access-tokens
 /settings/access-tokens/new
 /settings/access-tokens/00000000-0000-7000-8000-0000000000e1/revoke
+# training: this week, another week, the dialogs of a new one, of the goal and its removal, and the dialog that changes one
+/training
+/training?week=2026-01-05
+/training/new
+/training/goal
+/training/goal/remove
+/training/{{select id from workouts order by started_at desc limit 1}}
