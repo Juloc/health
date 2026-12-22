@@ -1,6 +1,6 @@
 # What a model reads about the tools of Gesundheit (English only). One line per tool, one per argument.
-read_today = Shows the person's day: goal rings, routines to tick, the latest value of each kind, today's training, medicines due and the meals so far.
-list_kinds = Lists the kinds of values the person can record, the fixed ones and their own, with unit and id.
+read_today = Shows the person's latest value of each kind, with the last seven values of that kind.
+list_kinds = Lists the kinds of values the person can record, with unit and id.
 list_entries = Lists the person's values of one kind in a date range, newest first, one page at a time, with time, value, note and source.
 list_entries.kind = The id of the kind, as list_kinds gives it, for example weight.
 list_entries.from = The first day to include, as yyyy-MM-dd. Leave it out for no start.
