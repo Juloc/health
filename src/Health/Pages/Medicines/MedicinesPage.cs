@@ -1,0 +1,39 @@
+using Base.Service;
+using Base.Ui;
+using Health.Entries;
+
+namespace Health.Medicines;
+
+/// <summary>"Medikamente": today's intakes by time on top, below the person's medicines. The person's own only (<see cref="ListMedications"/>, DATA-03). No name is ever part of the title or of an address.</summary>
+[Page("/medikamente", Perms.Read)]
+public sealed class MedicinesPage(ListMedications list, Zones zones, TimeProvider? clock = null) : Page
+{
+    private IReadOnlyList<MedicationView> _medicines = [];
+    private DateOnly _day;
+    private bool _canWrite;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _canWrite = c.Allows(Perms.Write);
+        _day = Days.Today(zones.For(c.Caller), clock);
+        var result = await c.Run(list, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _medicines = result.Value;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("medicine.title");
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/medikamente/new", "medicine.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true });
+        if (_medicines.Count == 0)
+        {
+            page.Add(new Card(null, new EmptyState("pill", "medicine.none", _canWrite ? "medicine.none_text" : null)));
+            return;
+        }
+        page.Add(new Card("today.title", new SwapPart(TodayIntakes.Part, new TodayIntakes(_medicines, _day, _canWrite))));
+        page.Add(new Card("medicine.list", new RowList(_medicines.Select(m => (IComponent)new ListRow(new Lead("pill"), new Text(m.Name), new MedicineLine(m))
+        {
+            Href = _canWrite ? "/medikamente/" + m.Id.ToString("D") : null,
+        }))) { Flush = true });
+    }
+}
