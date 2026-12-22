@@ -16,6 +16,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - The other kind is chosen in a menu beside the kind's name; the select with the "Show" button is gone.
 - The app has its own icons, and can be built into an image with a stack file and a store block.
 - A goal per kind (at least, at most or around), set and removed in a dialog. With a goal for steps or water, "Heute" shows "Goals today" with a ring for each. An AI can list, set and remove goals; removing asks first.
+- Training: type, minutes, distance and note, one week at a time with the minutes per day and the list by day, delete with "Undo", and a weekly goal in minutes with a ring on "Training" and "Heute". An AI can list, add, change, delete and restore training and set or remove the goal; deleting and removing ask first. The menu has "Training" after "Verlauf".
 
 ## 0.1.0
 
