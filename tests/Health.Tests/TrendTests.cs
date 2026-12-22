@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Base.Accounts;
@@ -23,7 +24,7 @@ public class TrendTests
 
     private sealed class At(string utc) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.Parse(utc, System.Globalization.CultureInfo.InvariantCulture);
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.Parse(utc, CultureInfo.InvariantCulture);
     }
 
     private static async Task<(HttpStatusCode Status, string Html)> Page(AppKit kit, Person person, string path)
