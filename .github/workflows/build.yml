@@ -28,5 +28,8 @@ jobs:
       # The same check a builder runs locally (TEST-03); it starts its own throwaway PostgreSQL with Docker.
       - name: The quick check (build, rules, tests, page budgets)
         run: base/tools/check.sh --quick
+      # the rule for the production stack file (no port, image tag = version)
+      - name: Stack file
+        run: scripts/check-stack.sh
       - name: Image
         run: docker build -t health:ci .

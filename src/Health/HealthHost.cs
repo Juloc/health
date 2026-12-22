@@ -26,6 +26,7 @@ public static class HealthHost
         Migrations = [Migrations],
         Description = new Localized("Your own health record: body values, training and routines, private by default", "Deine eigene Gesundheitsakte: Körperwerte, Training und Routinen, standardmäßig privat"),
         Icon = "activity",
+        AppIcon = "health",          // the designed icon set of the family for the browser and the installed app; the same id as BaseAppIcon in Directory.Build.props
         AccentColor = "#1f1f1f",          // neutral, the same as --accent-color in Assets/app.css: the colours of the app are those of the kinds
         // the menu: Heute (the start page) and Verlauf (the weight first), and the settings at the foot (and in the person menu)
         Places =

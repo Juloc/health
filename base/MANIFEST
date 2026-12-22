@@ -780,6 +780,15 @@ ea3ca2af1fe15bb759d9deb7bcab682adbe9a206ccfef9114877dfe6e5b96ff7  src/Base.Ui/Te
 d529c9f73542c98729866fa39eeb5da6d86d7b602ef3a0d80f30aeb1b38ae319  src/Base.Ui/Theme/pwa.js
 97fcf0d4c9c5453e41f877ed737f72702a4e36b04831343d357be96ebd43432e  src/Base.Web/About.cs
 6eec464972271c094d1a28ea639d5133236eef553d76f87009a18e92fdee5064  src/Base.Web/AppIcons.cs
+362e9c854635d261beddad6617d4dd61a378815088d27a455de63b72da878c11  src/Base.Web/AppIcons/health/apple-touch-icon.png
+65d48e9d9ef04ddfdf0bca3df64039668097054cd00b3f0340eb87391ec9e22a  src/Base.Web/AppIcons/health/favicon-32.png
+fa0f1fa7091de48cdf1a61fca2959a916a338182834f023b2806cb8fc92fb5c5  src/Base.Web/AppIcons/health/favicon.ico
+df3f193734db386def08d95ac92d8af5ffe3c4e6f262f5107a04433815d4e6e3  src/Base.Web/AppIcons/health/favicon.svg
+a8d50818183a6c54bfe88fa7084869702eba08314e76f83061d191b2613b7308  src/Base.Web/AppIcons/health/icon-192.png
+41de4b82282a1a17b694d445d6c27a83c72fa329203450d61291b1ddcf7b61b6  src/Base.Web/AppIcons/health/icon-512.png
+f031d0c3271f3d0d27715ad685afee022d5f6d4528360838e684030c2bd306af  src/Base.Web/AppIcons/health/icon-maskable-512.png
+c6333a6a1451bdebb74a1ed6790279f39cf6fdfccb48d70e3052ecdf3eebaf21  src/Base.Web/AppIcons/health/icon-maskable.svg
+092d9f7f1fe174be6cd4e98888668a03cc1a47f93efa8dc4f28c01a52d57e5a2  src/Base.Web/AppIcons/health/icon.svg
 2ff0062f9de72379b0a31e6941d49152b13dbf4aec9357ffb873cf0346ebd425  src/Base.Web/AppInfo.cs
 b26dc88855f182efb9ade2658d9467d6da115ab27e432b966d3f8d62ce6cdf5b  src/Base.Web/Auth/Dtos.cs
 037aed426916d0a42daa7e5f8c4d1143a177aebe15a367e33cdc9a751d8d9c1f  src/Base.Web/Auth/RequestClient.cs
