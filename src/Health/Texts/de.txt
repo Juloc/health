@@ -236,3 +236,4 @@ aitool.restore_routine.text = Holt eine deiner Routinen aus dem Papierkorb.
 aitool.restore_medication.title = Medikament zurückholen
 aitool.restore_medication.text = Holt eines deiner Medikamente aus dem Papierkorb.
 workout.instead = Stattdessen Training eintragen
+trend.numbers = Die Zahlen des Zeitraums

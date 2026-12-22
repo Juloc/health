@@ -12,7 +12,27 @@ public static class Directions
 }
 
 /// <summary>One stored goal of a person: the kind, which way, the number, and for blood pressure the lower one.</summary>
-public sealed record Goal(string Kind, string Direction, decimal Target, decimal? Target2);
+public sealed record Goal(string Kind, string Direction, decimal Target, decimal? Target2)
+{
+    /// <summary>
+    /// Whether a value that changed by <paramref name="change"/> to <paramref name="latest"/> moved towards the goal: it is closer to it than before. A value that already met the goal and still does has not moved towards it.
+    /// For blood pressure neither value may be farther away and one has to be closer.
+    /// </summary>
+    public bool Closer(decimal latest, decimal change, decimal? latest2 = null, decimal? change2 = null)
+    {
+        var first = Gap(Target, latest) - Gap(Target, latest - change);
+        var second = Target2 is { } lower && latest2 is { } now && change2 is { } by ? Gap(lower, now) - Gap(lower, now - by) : 0m;
+        return first <= 0m && second <= 0m && (first < 0m || second < 0m);
+    }
+
+    /// <summary>How far a value is from meeting the goal; 0 when it meets it.</summary>
+    private decimal Gap(decimal target, decimal value) => Direction switch
+    {
+        Directions.AtLeast => Math.Max(0m, target - value),
+        Directions.AtMost => Math.Max(0m, value - target),
+        _ => Math.Abs(value - target),
+    };
+}
 
 /// <summary>What the goal dialog posts or a tool is given, as typed. It checks itself (<see cref="Clean"/>) and names every wrong field at once (FORM-02), against the range of the kind.</summary>
 public sealed record GoalInput(string Kind, string Direction, string Target, string? Target2 = null)

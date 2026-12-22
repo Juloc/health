@@ -52,7 +52,9 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
         var others = new Menu("kind.choose", [.. Kinds.All.Where(k => k.Key != kind.Key).Select(k => MenuItem.Post(k.NameKey, "/history", k.Icon, false, ("kind", k.Key), ("span", _trend.Span)))]) { IconName = Ic.Down };
         var head = new RowList(new ListRow(Readings.Tile(kind), new T(kind.NameKey), new Under(kind, _trend.Goal), [.. badge, others]));
         var chooser = new SpanChooser(path, _span) { Spans = ReadTrend.Offered };
-        var card = _trend.Points.Count == 0 ? new Card(null, head, chooser) : new Card(null, head, chooser, new NumberTrio(Numbers(kind)));
+        // the change is drawn in the good colour only when there is a goal and it moved towards it; else it stands like the other numbers, never in a warning colour
+        var closer = !kind.PerDay && _trend is { Goal: { } goal, Latest: { } latest, Change: { } by } && Shown(kind, by) != 0m && goal.Closer(latest, by, _trend.Latest2, _trend.Change2);
+        var card = _trend.Points.Count == 0 ? new Card(null, head, chooser) : new Card(null, head, chooser, closer ? new TonedNumbers(kind, _trend) : new NumberTrio(Numbers(kind)));
         IComponent days = _entries.Items.Count == 0
             ? new Card(null, new EmptyState(Ic.Activity, "kind.empty", "kind.empty_text"))
             : KindDays.List(kind, _entries, _today, _canWrite, _trend.Span, _older);
@@ -85,10 +87,13 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
         }
     }
 
+    /// <summary>A change as the page shows it: rounded to the places of the kind, for sleep in minutes.</summary>
+    private static decimal Shown(Kind kind, decimal change) => Math.Round(kind.AsClock ? change * 60m : change, kind.AsClock ? 0 : kind.Decimals, MidpointRounding.AwayFromZero);
+
     private static Badge TrendBadge(Kind kind, decimal change)
     {
         // the direction of the number the page shows: a change that rounds to nothing is "steady"
-        var shown = Math.Round(kind.AsClock ? change * 60m : change, kind.AsClock ? 0 : kind.Decimals, MidpointRounding.AwayFromZero);
+        var shown = Shown(kind, change);
         var (key, icon) = shown > 0 ? ("trend.rises", "arrow-up") : shown < 0 ? ("trend.falls", "arrow-down") : ("trend.steady", "minus");
         return new Badge(key, BadgeKind.Neutral) { IconName = icon };
     }
@@ -129,9 +134,42 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
         private void One(ref Html h, decimal number)
         {
             if (!signed) { Readings.Number(ref h, kind, number, null); return; }
-            var rounded = Math.Round(kind.AsClock ? number * 60m : number, kind.AsClock ? 0 : kind.Decimals, MidpointRounding.AwayFromZero);
+            var rounded = Shown(kind, number);
             h.Text(rounded > 0 ? "+" : rounded < 0 ? "−" : "±");
             Readings.Number(ref h, kind, Math.Abs(number), null);
         }
+    }
+
+    /// <summary>
+    /// The same three numbers with the change in the good colour: the base's number strip, whose change mark is the one part that carries a tone for a number. The middle box holds only that mark (the zero-width space keeps the
+    /// box as high as its neighbours).
+    /// </summary>
+    private sealed class TonedNumbers(Kind kind, Trend trend) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var latest = Words(ref h, trend.Latest!.Value, trend.Latest2);
+            var average = Words(ref h, trend.Average!.Value, trend.Average2);
+            var first = trend.Change!.Value;
+            var change = Signed(ref h, first) + (trend.Change2 is { } second ? "/" + Signed(ref h, second) : "");
+            new NumberStrip("trend.numbers",
+                new NumberBox(kind.Icon, latest, "trend.latest"),
+                new NumberBox(kind.Icon, "\u200B", "trend.change." + trend.Span) { Change = new NumberChange(change, first < 0m ? ChangeDirection.Down : ChangeDirection.Up, "ok") },
+                new NumberBox(kind.Icon, average, "trend.average")).Write(ref h);
+        }
+
+        private string Words(ref Html h, decimal value, decimal? value2)
+        {
+            var one = One(ref h, value);
+            return value2 is { } second ? one + "/" + One(ref h, second) : one;
+        }
+
+        private string Signed(ref Html h, decimal number)
+        {
+            var rounded = Shown(kind, number);
+            return (rounded > 0 ? "+" : rounded < 0 ? "−" : "±") + One(ref h, Math.Abs(number));
+        }
+
+        private string One(ref Html h, decimal number) => kind.AsClock ? Kinds.Clock(number) : Fmt.Number(ref h, (double)number, kind.Decimals);
     }
 }

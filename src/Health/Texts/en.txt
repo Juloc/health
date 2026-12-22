@@ -236,3 +236,4 @@ aitool.restore_routine.text = Takes one of your routines out of the bin.
 aitool.restore_medication.title = Bring a medicine back
 aitool.restore_medication.text = Takes one of your medicines out of the bin.
 workout.instead = Record a training instead
+trend.numbers = The numbers of the span
