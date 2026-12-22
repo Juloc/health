@@ -6,6 +6,7 @@ namespace Health.Medicines;
 
 /// <summary>"Medikamente": today's intakes by time on top, below the person's medicines. The person's own only (<see cref="ListMedications"/>, DATA-03). No name is ever part of the title or of an address.</summary>
 [Page("/medikamente", Perms.Read)]
+[Budget(Kb = 150)]      // every intake of today is two forms with the token; with 30 medicines twice a day (the budget test, far more than a person has) the page is just over 100 kB
 public sealed class MedicinesPage(ListMedications list, Zones zones, TimeProvider? clock = null) : Page
 {
     private IReadOnlyList<MedicationView> _medicines = [];
