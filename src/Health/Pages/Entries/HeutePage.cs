@@ -51,10 +51,10 @@ public sealed class HeutePage(ReadToday read, ListGoals goals, ListRoutines rout
             ? new Card("today.body", new EmptyState(Ic.Activity, "today.empty", _canWrite ? "today.empty_text" : null))
             : new Card("today.body", new RowList(_today.Select(Row)) { Variant = ListVariant.Rows }) { Flush = true, Id = "body" };
         var quiet = new El(Tag.P, new Icon(Ic.Lock), new Text(" "), new T("today.private")).Class("muted");
-        // with room, goals, routines and the values stand side by side (the values in the side column); on a phone one under the other in that order
+        // with room, goals and routines stand at the left and the values, which need the width, at the right; on a phone one under the other in that order
         IComponent routines = new SwapPart(RoutineCard.Part, RoutineCard.Of(_routines, _day, _canWrite));
-        (int, IComponent)[] panels = _goals.Count > 0 ? [(1, new Card("today.goals", new NumberTrio([.. _goals.Select(Goal)]))), (1, routines)] : [(1, routines)];
-        page.Add(new MainSide([new PanelRow(panels)], [values, quiet]));
+        IComponent[] left = _goals.Count > 0 ? [new Card("today.goals", new NumberTrio([.. _goals.Select(Goal)])), routines] : [routines];
+        page.Add(new PanelRow((1, new El(Tag.Div, left).Class("stack")), (1, new El(Tag.Div, values, quiet).Class("stack"))));
         // "+ Eintrag" is the main action, "New routine" beside it: the top bar on a phone, the dock at the bottom of a wide screen; no second button under the text
         if (_canWrite)
             page.Add(new ActionBar(null, null,
