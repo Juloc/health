@@ -12,6 +12,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - The app is neutral in colour; each kind has its own colour and icon; a value stands with a blank before its unit; the hint under the value speaks of the chosen kind only; in the list of a kind the whole row opens the entry.
 - The page of a kind shows its course over 7, 30 or 90 days, a year or all: three numbers (steps and water: today, the average day, the highest day), a chart with one value per day (steps and water: the day's sum) and the entries by day. An AI can read the same.
 - "Verlauf" holds the pages of all kinds: a choice of the kind keeps the span, and the menu opens the kind chosen last. On a wide screen the entries stand beside the chart.
+- Routines with weekdays or a number per week: a card on "Heute" with a tick for each one due today, a page per routine with this week and this year, pause, change and delete with "Undo". An AI can list, add, change, delete and tick them.
+- The other kind is chosen in a menu beside the kind's name; the select with the "Show" button is gone.
+- The app has its own icons, and can be built into an image with a stack file and a store block.
 - A goal per kind (at least, at most or around), set and removed in a dialog. With a goal for steps or water, "Heute" shows "Goals today" with a ring for each. An AI can list, set and remove goals; removing asks first.
 
 ## 0.1.0

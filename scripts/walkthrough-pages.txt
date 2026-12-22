@@ -18,6 +18,12 @@
 /kind/bp/goal
 /kind/weight/goal/remove
 /entries/{{select id from entries order by at desc limit 1}}
+# the routines: all of them, the dialog of a new one, one routine's page (week and year) and the dialog that changes it
+/routines
+/routines/new
+/routines/00000000-0000-7000-8000-0000000000f1
+/routines/00000000-0000-7000-8000-0000000000f3
+/routines/00000000-0000-7000-8000-0000000000f1/edit
 /base/catalog
 # the catalogue's demo desk: a whole desktop shell (SHELL-03), the launcher on a phone
 /base/catalog/desk

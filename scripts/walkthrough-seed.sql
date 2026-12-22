@@ -56,3 +56,17 @@ insert into goals (user_id, kind, direction, target, target2)
 select u.id, g.kind, g.direction, g.target, g.target2
 from (select id from users order by created_at limit 1) as u,
   (values ('steps', 'at_least', 8000, null::numeric), ('water', 'at_least', 2, null), ('weight', 'at_most', 79, null), ('bp', 'around', 120, 80)) as g(kind, direction, target, target2);
+
+-- Routines of the first person: a daily one ticked today, one on some weekdays with a long name that wraps on a phone, one per week, a paused one; some ticks of earlier days for the week strip and the year grid. Made-up names.
+insert into routines (id, user_id, name, weekdays, per_week, active, position)
+select r.id::uuid, u.id, r.name, r.weekdays, r.per_week, r.active, r.position
+from (select id from users order by created_at limit 1) as u, (values
+  ('00000000-0000-7000-8000-0000000000f1', 'Stretch ten minutes', 127, null::int, true, 1),
+  ('00000000-0000-7000-8000-0000000000f2', 'A walk after dinner, with a name long enough to need a second line on a phone', 21, null, true, 2),
+  ('00000000-0000-7000-8000-0000000000f3', 'Water the plants', null, 3, true, 3),
+  ('00000000-0000-7000-8000-0000000000f4', 'Cold shower', 127, null, false, 4)
+) as r(id, name, weekdays, per_week, active, position);
+insert into routine_days (routine_id, user_id, day)
+select r.id, r.user_id, current_date - g.n
+from routines r cross join generate_series(0, 120) as g(n)
+where (r.position = 1 and g.n % 3 = 0) or (r.position = 3 and g.n % 9 = 1);

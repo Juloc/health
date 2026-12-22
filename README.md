@@ -7,15 +7,18 @@ Gesundheit is your own health record, kept on your own server: body values, trai
 - **Write a value down.** Pick the kind, type the value, and the day and time are filled in for now. Blood pressure takes both numbers; sleep can be typed as 7:10.
 - **Change or delete a value.** Open a value from the list of its kind to change it. Delete moves it to the bin for 30 days; "Undo" in the message that follows brings it back.
 - **See today at a glance.** "Heute" lists the latest value of each kind, one line each, with a small line of the last seven, and leads to the page of that kind.
-- **See the course.** The page of a kind draws your values over 7, 30 or 90 days, a year or all, with the latest value, the change and the average, and says whether they rise, fall or stay (steps and water: today, the average day and the highest day). It judges nothing. "Verlauf" opens the kind you chose last, and you choose another one at the top. Under the chart stand your entries by day.
+- **Tick off your routines.** A routine has weekdays or a number per week. "Heute" lists the ones that are due today; one press ticks it off, a second press takes it back. A routine has its own page with this week and this year, and can be paused, changed or deleted (with "Undo").
+- **See the course.** The page of a kind draws your values over 7, 30 or 90 days, a year or all, with the latest value, the change and the average, and says whether they rise, fall or stay (steps and water: today, the average day and the highest day). It judges nothing. "Verlauf" opens the kind you chose last, and you choose another one in the menu beside its name. Under the chart stand your entries by day.
 - **Set your own goals.** For any kind: at least, at most or around a number (steps and water per day). The page of the kind says the goal in words; with a goal for steps or water, "Heute" shows a ring for today.
-- **Let your AI help.** An AI you connect (Settings, Access tokens) can record, list, sum up, change and delete your values and set your goals like you can; writing and deleting ask you first unless you free them.
+- **Let your AI help.** An AI you connect (Settings, Access tokens) can record, list, sum up, change and delete your values, set your goals and add and tick your routines like you can; writing and deleting ask you first unless you free them.
 - **Keep it private.** Every value belongs to the person who wrote it.
 - **Use it like an app.** Install it on the home screen of your phone; it follows your light or dark setting and speaks German and English.
 
 ## Install
 
-You need Docker with Compose. In the folder of this repository:
+There is no released image yet. A version tag will publish `ghcr.io/juloc/health`; the stack file for it is [deploy/stack/docker-compose.yml](deploy/stack/docker-compose.yml) (with its own database) and the block for the family's store is [store/install.json](store/install.json) (on the shared PostgreSQL server).
+
+To build it from this repository you need Docker with Compose. In the folder of this repository:
 
 ```bash
 docker compose up -d --build

@@ -31,7 +31,7 @@ public static class HealthHost
         // the menu: Heute (the start page) and Verlauf (the weight first), and the settings at the foot (and in the person menu)
         Places =
         [
-            new("/", "nav.today", "activity", Perms.Read),
+            new("/", "nav.today", "activity", Perms.Read, Also: ["/routines"]),
             new("/history", "nav.history", "list", Perms.Read, Also: ["/kind"]),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
@@ -66,6 +66,7 @@ public static class HealthHost
         if (args.Contains(ConnectDemoFlag)) definition = definition with { Connect = ConnectDemo };
         builder.AddBase(definition);
         builder.Services.AddBinPurge("entries");          // what stays in the bin for more than 30 days goes (decision 484)
+        builder.Services.AddBinPurge("routines");         // a routine takes its ticks with it
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
