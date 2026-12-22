@@ -197,9 +197,9 @@ public class MedicineTests
         await Round(kit, "2027-03-28T01:35:00Z");
         Assert.Equal(1, await Claims(kit));
         await Round(kit, "2027-10-31T00:35:00Z");
-        Assert.Equal(2, await Claims(kit));
+        Assert.Equal(1, await Claims(kit));       // the autumn one; the claim of spring is older than 30 days and gone
         await Round(kit, "2027-10-31T01:30:00Z");       // the second 02:30
-        Assert.Equal(2, await Claims(kit));
+        Assert.Equal(1, await Claims(kit));
     }
 
     [Fact]
