@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Health.Tests;
@@ -38,7 +39,7 @@ internal sealed class AppKit : IAsyncDisposable
     public WebApplication App { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
 
-    public static async Task<AppKit> StartAsync(bool background = true)
+    public static async Task<AppKit> StartAsync(bool background = true, ILoggerProvider? log = null)
     {
         var admin = Database();
         var kit = new AppKit();
@@ -51,6 +52,7 @@ internal sealed class AppKit : IAsyncDisposable
             b.Configuration["BASE_SECRET_KEY"] = Key;
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
             b.WebHost.UseTestServer();
+            if (log is not null) b.Logging.AddProvider(log);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
             if (!background && BackgroundWork.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(BackgroundWork));

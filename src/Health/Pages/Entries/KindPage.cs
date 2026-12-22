@@ -1,11 +1,12 @@
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Health.Goals;
 
 namespace Health.Entries;
 
 /// <summary>
-/// The page of one kind (Verlauf points here for the weight): a card with the kind's tile, name and which way the values go (only the direction, never good or bad), the choice of the span, three numbers (the latest, the change in the span, the average),
+/// The page of one kind (Verlauf points here for the weight): a card with the kind's tile, name, goal in words and which way the values go (only the direction, never good or bad), the choice of the span, three numbers (the latest, the change in the span, the average),
 /// the chart of one value per day and under it the entries by day, endless by cursor. A whole row opens the entry. The person's own rows only (<see cref="ReadTrend"/> and <see cref="ListEntries"/> name the owner, DATA-03). A kind that is not in the
 /// catalogue is 404. The title is the name of the kind, never a value, and no value is part of an address.
 /// </summary>
@@ -14,7 +15,7 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
 {
     private Kind? _kind;
     private Page<EntryRow> _entries = new([], null);
-    private Trend _trend = new("", "", "30d", "day", [], null, null, null, null, null, null);
+    private Trend _trend = new("", "", "30d", "day", [], null, null, null, null, null, null, null);
     private BackSpan _span = BackSpan.Month;
     private DateOnly _today;
     private bool _canWrite, _older;
@@ -41,10 +42,12 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
         var path = "/kind/" + kind.Key;
         page.Title(kind.NameKey).Back("/").Layout("narrow stack");
         if (_canWrite)
-            page.Add(new ActionBar(null, null, new LinkButton("/entries/new?kind=" + kind.Key + "&return=" + Uri.EscapeDataString(path), "entry.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true });
+            page.Add(new ActionBar(null, null,
+                new LinkButton("/entries/new?kind=" + kind.Key + "&return=" + Uri.EscapeDataString(path), "entry.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true },
+                new LinkButton(path + "/goal", "goal.title", ButtonKind.Quiet) { IconName = Ic.Star, Dialog = true }) { Pill = true });
 
         IComponent[] badge = _trend.Change is { } change ? [TrendBadge(kind, change)] : [];
-        var head = new RowList(new ListRow(Readings.Tile(kind), new T(kind.NameKey), null, badge));
+        var head = new RowList(new ListRow(Readings.Tile(kind), new T(kind.NameKey), _trend.Goal is { } goal ? new GoalText.Line(kind, goal) : new T("goal.none"), badge));
         var chooser = new SpanChooser(path, _span) { Spans = ReadTrend.Offered };
         if (_trend.Points.Count == 0)
             page.Add(new Card(null, head, chooser));

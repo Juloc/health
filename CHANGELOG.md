@@ -11,6 +11,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - The example list of the base is gone.
 - The app is neutral in colour; each kind has its own colour and icon; a value stands with a blank before its unit; the hint under the value speaks of the chosen kind only; in the list of a kind the whole row opens the entry.
 - The page of a kind shows its course over 7, 30 or 90 days, a year or all: three numbers, a chart with one value per day (steps and water: the day's sum) and the entries by day. An AI can read the same.
+- A goal per kind (at least, at most or around), set and removed in a dialog. With a goal for steps or water, "Heute" shows "Goals today" with a ring for each. An AI can list, set and remove goals; removing asks first.
 
 ## 0.1.0
 

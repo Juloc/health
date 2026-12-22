@@ -1,6 +1,10 @@
 -- Rows for the page budget test (PageBudgetTests): run once, before the pages are asked, with the id of the test person as $1.
 -- Made-up data only (SEC-06). Every list of the app should have 10 000 rows here, so a page that asks in a loop or draws everything is red.
 -- 10 000 entries spread over the seven kinds, a few a day, so Heute reads the newest of each kind and a list of one kind pages through about 1 400 rows.
+with goals_of_the_person as (
+  -- goals, so Heute draws its rings and the page of a kind its goal line (one statement: the script takes one parameter)
+  insert into goals (user_id, kind, direction, target, target2)
+  values ($1, 'steps', 'at_least', 8000, null), ($1, 'water', 'at_least', 2, null), ($1, 'weight', 'at_most', 80, null), ($1, 'bp', 'around', 120, 80))
 insert into entries (id, user_id, kind, at, day, value, value2, source, note)
 select gen_random_uuid(), $1, k.kind, now() - g * interval '37 minutes', (now() - g * interval '37 minutes')::date,
        case k.kind when 'weight' then 70 + g % 15 when 'sleep' then 5 + (g % 40) / 10.0 when 'pulse' then 50 + g % 20 when 'bp' then 110 + g % 30

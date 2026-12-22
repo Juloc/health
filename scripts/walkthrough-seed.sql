@@ -50,3 +50,9 @@ from (select id from users order by created_at limit 1) as u, (values
   ('calendar', 'sync.failed', 'The calendar could not be read', 'The address answered with an error.', 'https://calendar.example/status', 'danger', interval '1 day', null),
   ('notes', 'note.shared', 'A note was shared with you', '', null, 'info', interval '2 days', now() - interval '1 day')
 ) as t(app, kind, title, body, link, level, ago, read_at);
+
+-- Goals of the first person, so Heute shows "Ziele heute" and the page of a kind its goal line. Made-up values.
+insert into goals (user_id, kind, direction, target, target2)
+select u.id, g.kind, g.direction, g.target, g.target2
+from (select id from users order by created_at limit 1) as u,
+  (values ('steps', 'at_least', 8000, null::numeric), ('water', 'at_least', 2, null), ('weight', 'at_most', 79, null), ('bp', 'around', 120, 80)) as g(kind, direction, target, target2);

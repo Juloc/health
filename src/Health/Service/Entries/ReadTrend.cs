@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Data;
 using Base.Service;
+using Health.Goals;
 using Npgsql;
 
 namespace Health.Entries;
@@ -17,12 +18,12 @@ public sealed record TrendPoint(DateOnly Day, decimal Value, decimal? Value2);
 /// <see cref="Change"/> that value less the one of the oldest day, <see cref="Average"/> the average of the days; the <c>2</c> ones are the lower value of blood pressure. All null when the span has no value.
 /// </summary>
 public sealed record Trend(string Kind, string Unit, string Span, string Step, IReadOnlyList<TrendPoint> Points,
-    decimal? Latest, decimal? Latest2, decimal? Change, decimal? Change2, decimal? Average, decimal? Average2);
+    decimal? Latest, decimal? Latest2, decimal? Change, decimal? Change2, decimal? Average, decimal? Average2, Goal? Goal);
 
 /// <summary>
 /// The course of one kind of the person: ONE value per day (the last one written for that day; for steps and water the sum of the day), worked out by the database and bounded. A span of more than <see cref="DaysAsDays"/> days (only "all" can be one) is
 /// drawn by week, a span of more than <see cref="DaysAsDays"/> weeks by month, and never more than <see cref="MaxPoints"/> places. The day of an entry is the person's own calendar day (<c>entries.day</c>); "today" is today in the person's time zone.
-/// The statement names the owner and leaves out the bin (DATA-03).
+/// The goal of the kind comes with it, if one is set. Both statements name the owner, the first leaves out the bin (DATA-03).
 /// </summary>
 [Tool(Main = true)]
 public sealed class ReadTrend(Zones zones, TimeProvider? clock = null) : Service<TrendQuery, Trend>
@@ -83,11 +84,13 @@ public sealed class ReadTrend(Zones zones, TimeProvider? clock = null) : Service
             group by w.step, bucket, w.latest, w.latest2, w.oldest, w.oldest2, w.average, w.average2
             order by bucket desc limit {MaxPoints}
             """, Read, c.Ct, c.UserId, kind.Key, First(span, today), today, kind.PerDay);
+        var goals = await c.Sql.QueryAsync($"select {GoalColumns.List} from goals where user_id = $1 and kind = $2", GoalColumns.Row, c.Ct, c.UserId, kind.Key);
+        var goal = goals.Count == 1 ? goals[0] : null;
         var name = Base.Ui.BackSpans.Name(span);
-        if (rows.Count == 0) return new Trend(kind.Key, kind.Unit, name, "day", [], null, null, null, null, null, null);
+        if (rows.Count == 0) return new Trend(kind.Key, kind.Unit, name, "day", [], null, null, null, null, null, null, goal);
         var w = rows[0];
         decimal? Round(decimal? v) => v is { } n ? Math.Round(n, kind.AsClock ? 2 : kind.Decimals, MidpointRounding.AwayFromZero) : null;
         return new Trend(kind.Key, kind.Unit, name, w.Step, [.. rows.AsEnumerable().Reverse().Select(r => r.Point)],
-            w.Latest, w.Latest2, w.Latest - w.Oldest, w.Latest2 - w.Oldest2, Round(w.Average), Round(w.Average2));
+            w.Latest, w.Latest2, w.Latest - w.Oldest, w.Latest2 - w.Oldest2, Round(w.Average), Round(w.Average2), goal);
     }
 }
