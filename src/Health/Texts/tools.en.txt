@@ -1,5 +1,5 @@
 # What a model reads about the tools of Gesundheit (English only). One line per tool, one per argument.
-read_today = Shows the person's latest value of each kind, with the last seven values of that kind, today's training, the minutes of this week and the weekly goal of training.
+read_today = Shows the person's latest value of each kind, with the last seven values of that kind, the goals with today's sums, the routines due today, the medicines with today's intakes, today's training, the minutes of this week and the weekly goal of training.
 list_kinds = Lists the kinds of values the person can record, with unit and id.
 list_entries = Lists the person's values of one kind in a date range, newest first, one page at a time, with time, value, note and source.
 list_entries.kind = The id of the kind, as list_kinds gives it, for example weight.
@@ -113,3 +113,7 @@ record_intake.id = The id of the medicine.
 record_intake.time = The time of the slot as HH:mm, as list_medications gives it.
 record_intake.state = taken, skipped or open (takes back what was said).
 record_intake.day = The day as yyyy-MM-dd, today or at most 7 days back. Leave it out for today.
+restore_routine = Brings a routine back from the bin with its ticks.
+restore_routine.id = The id of the routine that was deleted.
+restore_medication = Brings a medicine back from the bin with its intakes.
+restore_medication.id = The id of the medicine that was deleted.

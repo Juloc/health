@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Health.Entries;
 
@@ -29,17 +30,20 @@ public sealed class ListMedications(Zones zones, TimeProvider? clock = null) : S
 {
     public override ServiceInfo Info => new(Op.Read, Perms.Read);
 
-    protected override async ValueTask<Result<IReadOnlyList<MedicationView>>> Run(Call<None> c)
+    protected override async ValueTask<Result<IReadOnlyList<MedicationView>>> Run(Call<None> c) =>
+        await LoadAsync(c.Sql, c.UserId, zones.For(c.Caller), clock, c.Ct);
+
+    /// <summary>The person's medicines with today's intakes, also for <see cref="ReadToday"/>.</summary>
+    internal static async Task<List<MedicationView>> LoadAsync(ISqlRead sql, Guid user, TimeZoneInfo zone, TimeProvider? clock, CancellationToken ct)
     {
-        var zone = zones.For(c.Caller);
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         var today = Days.Today(zone, clock);
-        var rows = await c.Sql.QueryAsync($"""
+        var rows = await sql.QueryAsync($"""
             select {MedicineColumns.List},
               array(select i.slot from intakes i where i.medicine_id = m.id and i.user_id = $1 and i.day = $2::date order by i.slot),
               array(select i.state from intakes i where i.medicine_id = m.id and i.user_id = $1 and i.day = $2::date order by i.slot)
             from medicines m where m.user_id = $1 and m.deleted_at is null order by m.position, m.created_at, m.id
-            """, static r => (Medicine: MedicineColumns.Row(r), Slots: r.GetFieldValue<short[]>(9), States: r.GetFieldValue<string[]>(10)), c.Ct, c.UserId, today);
+            """, static r => (Medicine: MedicineColumns.Row(r), Slots: r.GetFieldValue<short[]>(9), States: r.GetFieldValue<string[]>(10)), ct, user, today);
         return rows.Select(x =>
         {
             var m = x.Medicine;
