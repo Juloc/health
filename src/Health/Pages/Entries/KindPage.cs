@@ -4,7 +4,7 @@ using Base.Ui;
 namespace Health.Entries;
 
 /// <summary>
-/// The entries of one kind (Verlauf points here for the weight): newest first, one page by cursor, the value and when and where it came from, the note, and a way to change or delete a row (the edit dialog). The person's own rows only
+/// The entries of one kind (Verlauf points here for the weight): newest first, one page by cursor, the value and when and where it came from, the note; a whole row opens the entry (the edit dialog). The person's own rows only
 /// (<see cref="ListEntries"/> names the owner, DATA-03). A kind that is not in the catalogue is 404. The title is the name of the kind, never a value.
 /// </summary>
 [Page("/kind/{kind}", Perms.Read)]
@@ -29,10 +29,8 @@ public sealed class KindPage(ListEntries read) : Page
     private IComponent Row(EntryRow e)
     {
         IComponent sub = e.Note.Length == 0 ? new T(Readings.SourceKey(e.Source)) : new El(Tag.Span, new T(Readings.SourceKey(e.Source)), new Text(" · " + e.Note));
-        IComponent[] end = _canWrite
-            ? [new Readings.Value(_kind!, e), new LinkButton($"/entries/{e.Id}?return={Uri.EscapeDataString(_here)}", "entry.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true, Dialog = true }]
-            : [new Readings.Value(_kind!, e)];
-        return new ListRow(new Lead(_kind!.Icon), new Moment(e.At), sub, end);
+        // the whole row opens the entry; who may only read gets a plain line
+        return new ListRow(Readings.Tile(_kind!), new Moment(e.At), sub, new Readings.Value(_kind!, e)) { Href = _canWrite ? $"/entries/{e.Id}?return={Uri.EscapeDataString(_here)}" : null };
     }
 
     public override void Define(PageBody page)

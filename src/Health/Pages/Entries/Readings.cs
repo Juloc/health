@@ -27,15 +27,25 @@ internal static class Readings
     /// <summary>A stored number as the form takes it back: a point, no trailing zeros (<c>78.4</c>); the field accepts it in every language.</summary>
     public static string Plain(decimal v) => v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>The value big, the unit small under it (HeutePage.css): the right side of a row.</summary>
+    /// <summary>The value with its unit after a blank that never breaks (<c>81,2 kg</c>): the right side of a row.</summary>
     public sealed class Value(Kind kind, EntryRow e) : IComponent
     {
         public void Write(ref Html h)
         {
-            h.Open(Tag.Span); h.Class("hv"u8);
-            h.Open(Tag.Strong); Number(ref h, kind, e.Value, e.Value2); h.Close(Tag.Strong);
-            h.Open(Tag.Span); h.Class("hv-unit"u8); h.T(kind.UnitKey); h.Close(Tag.Span);
-            h.Close(Tag.Span);
+            h.Open(Tag.Strong);
+            Number(ref h, kind, e.Value, e.Value2);
+            Unit(ref h, kind);
+            h.Close(Tag.Strong);
         }
     }
+
+    /// <summary>The blank (which never breaks a line) and the unit of the kind, after a number.</summary>
+    public static void Unit(ref Html h, Kind kind)
+    {
+        h.Text("\u00a0");
+        h.T(kind.UnitKey);
+    }
+
+    /// <summary>The round-cornered tile of a kind in the colour of the kind (the kit's <c>cat-mark</c> in <c>cat-n</c>), with its icon.</summary>
+    public static IComponent Tile(Kind kind) => new El(Tag.Span, new Icon(kind.Icon)).Class("cat-mark").Class("cat-" + kind.Cat.ToString(System.Globalization.CultureInfo.InvariantCulture)).Class("cat-soft");
 }

@@ -15,6 +15,9 @@ public sealed record Kind(string Key, decimal Min, decimal Max, int Decimals, st
     public bool HasTwo => Min2 is not null;
     public string NameKey => "kind." + Key;
     public string UnitKey => "kind." + Key + ".unit";
+
+    /// <summary>The series colour of a chart that looks like the category colour <see cref="Cat"/>: the chart's series colours (<c>--chart-n</c>) are in another order than the categories (<c>--cat-n</c>) up to 7.</summary>
+    public int ChartColour => Cat switch { 1 => 5, 2 => 6, 3 => 2, 4 => 7, 5 => 4, 6 => 1, _ => Cat };
 }
 
 /// <summary>The fixed catalogue of the kinds (docs/PLAN.md, "Data": weight, sleep, resting pulse, blood pressure, steps, water, mood) and the reading of a typed value against it. Pure: nothing here asks a database.</summary>
@@ -26,10 +29,10 @@ public static class Kinds
     [
         new(Weight, 20m, 400m, 1, Ic.Activity, 1, "kg"),
         new(Sleep, 0m, 24m, 2, Ic.Moon, 6, "h", AsClock: true),
-        new(Pulse, 20m, 250m, 0, Ic.Bolt, 3, "bpm"),
-        new(BloodPressure, 50m, 260m, 0, Ic.Clipboard, 0, "mmHg", Min2: 30m, Max2: 180m),
-        new(Steps, 0m, 200000m, 0, Ic.Right, 2, "steps"),
-        new(Water, 0m, 20m, 1, Ic.Globe, 0, "l"),
+        new(Pulse, 20m, 250m, 0, "heart", 3, "bpm"),
+        new(BloodPressure, 50m, 260m, 0, "drop", 8, "mmHg", Min2: 30m, Max2: 180m),
+        new(Steps, 0m, 200000m, 0, Ic.Activity, 2, "steps"),
+        new(Water, 0m, 20m, 1, "drop", 0, "l"),
         new(Mood, 1m, 5m, 0, Ic.Sun, 5, "1 to 5"),
     ];
 

@@ -1,5 +1,2 @@
-/* Heute: the value at the right of a row, big, with its unit small under it, and the small line of the last values under the name (no colour values here, COLOR-01) */
-.hv { display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; }
-.hv strong { font-size: 1.2em; font-variant-numeric: tabular-nums; }
-.hv-unit { font-size: .8em; opacity: .7; }
+/* Heute: the small line of the last values under the name of a row (no colour values here, COLOR-01) */
 .row .spark { width: 5rem; height: 1.4rem; }

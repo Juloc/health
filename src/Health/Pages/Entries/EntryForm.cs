@@ -13,11 +13,21 @@ internal static class EntryForm
     {
         if (kind is null) yield return new FormSelect("kind", "entry.field.kind", f, [.. Kinds.All.Select(k => new Choice(k.Key, k.NameKey))], start);
         var two = kind?.HasTwo == true;
-        yield return new FormControl("value", two ? "entry.field.value_upper" : "entry.field.value", f, maxLength: 12, start: value).Required().Autofocus().Hints("off", "decimal").Hint(two ? "entry.field.value_hint_bp" : "entry.field.value_hint");
+        yield return new FormControl("value", two ? "entry.field.value_upper" : "entry.field.value", f, maxLength: 12, start: value).Required().Autofocus().Hints("off", "decimal");
+        // the hint under the value speaks only of the chosen kind: sleep may be typed as 7:10, blood pressure asks for the upper value here
+        if (kind is null)
+        {
+            yield return new ShownWhen(f, "kind", [Kinds.Sleep], Hint("entry.hint.sleep"));
+            yield return new ShownWhen(f, "kind", [Kinds.BloodPressure], Hint("entry.hint.bp"));
+        }
+        else if (kind.AsClock) yield return Hint("entry.hint.sleep");
+        else if (two) yield return Hint("entry.hint.bp");
         if (kind is null) yield return new ShownWhen(f, "kind", [Kinds.BloodPressure], new FormControl("value2", "entry.field.value2", f, maxLength: 12).Hints("off", "numeric"));
         else if (two) yield return new FormControl("value2", "entry.field.value2", f, maxLength: 12, start: value2).Required().Hints("off", "numeric");
         yield return new FormControl("date", "entry.field.date", f, ControlKind.Date, start: date).Required();
         yield return new FormControl("time", "entry.field.time", f, ControlKind.Time, start: time).Required();
         yield return new FormControl("note", "entry.field.note", f, ControlKind.Multiline, maxLength: EntryInput.NoteMax, start: note).Hint("entry.field.note_hint");
     }
+
+    private static IComponent Hint(string key) => new El(Tag.P, new T(key)).Class("field-hint");
 }

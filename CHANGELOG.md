@@ -9,6 +9,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Heute shows each kind as one line at 375 px; the value stays at the end and does not wrap.
 - Tools for an AI: today, kinds, list, read, add, change, delete and restore a value. Delete always asks; a token that only reads cannot write.
 - The example list of the base is gone.
+- The app is neutral in colour; each kind has its own colour and icon; a value stands with a blank before its unit; the hint under the value speaks of the chosen kind only; in the list of a kind the whole row opens the entry.
 
 ## 0.1.0
 

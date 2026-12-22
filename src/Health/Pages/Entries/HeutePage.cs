@@ -22,7 +22,7 @@ public sealed class HeutePage(ReadToday read) : Page
     }
 
     private static IComponent Row(KindToday t) =>
-        new ListRow(new Lead(t.Kind.Icon, "c"), new T(t.Kind.NameKey), Readings.Sub(t.Latest), new Readings.Value(t.Kind, t.Latest)) { Href = "/kind/" + t.Kind.Key, Extra = [new Spark(t.Recent) { Min = null, Cat = t.Kind.Cat }] };
+        new ListRow(Readings.Tile(t.Kind), new T(t.Kind.NameKey), Readings.Sub(t.Latest), new Readings.Value(t.Kind, t.Latest)) { Href = "/kind/" + t.Kind.Key, Extra = [new Spark(t.Recent) { Min = null, Cat = t.Kind.Cat }] };
 
     public override void Define(PageBody page)
     {
