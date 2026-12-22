@@ -85,7 +85,7 @@ internal static partial class CatalogueExamples
     private static IComponent ProblemTextExample()
     {
         // show
-        return new Notice("danger", new ProblemText(Base.Core.Error.Conflict("people.last_admin", "The last administrator cannot lose the role.")));
+        return Notice.Danger(new ProblemText(Base.Core.Error.Conflict("people.last_admin", "The last administrator cannot lose the role.")));
         // end
     }
 
@@ -162,6 +162,22 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Hub sign-in in its own window", "The hub's sign-in form of an installed app (decision 749): in an app on the home screen a press opens the hub's flow in a window of its own, whose way back ends on the small page of HubWindowDone; that page tells the app's window and closes, and the app goes on signed in. In a browser tab, in a frame and without script the form posts in place. HubWindowDone is shown only on that page, never here, because it closes its window.", typeof(HubWindow), typeof(HubWindowDone))]
+    private static IComponent HubWindowExample()
+    {
+        // show
+        return new HubWindow(new Form(Here, [new Button("catalog.btn.primary", ButtonKind.Primary)]));
+        // end
+    }
+
+    [Example("Forms", "Hub sign-in in a frame of another site", "The hub's button of an app in a frame of another site's desk (decision 759): the press opens a window with the normal top-level flow, which posts a one-time code back to this frame (its own origin only); the second form trades the code for the frame's own session. Without script the first form posts in place.", typeof(HubFrame))]
+    private static IComponent HubFrameExample()
+    {
+        // show
+        return new HubFrame(new Form(Here, [new Button("catalog.btn.primary", ButtonKind.Primary)]), null);
+        // end
+    }
+
     [Example("Forms", "Start by script", "A form that is pressed for the person once the page is there (decision 463): the sign-in page of an app linked to the hub, where the hub's button is the only way in. Without script the button waits for a press. A page that must not start again writes the form without the part. Paused here, so this page does not leave.", typeof(AutoStart))]
     private static IComponent AutoStartExample()
     {
@@ -184,7 +200,7 @@ internal static partial class CatalogueExamples
         // show
         return new El(Tag.Div,
             new Passkey(PasskeyMode.SignIn) { Next = "/", DividerKey = "passkey.or_password" },
-            new Passkey(PasskeyMode.Add) { ConfirmUrl = "/confirm?purpose=passkey.add&next=%2Faccount" }).Class("stack");
+            new Passkey(PasskeyMode.Add)).Class("stack");
         // end
     }
 
@@ -206,7 +222,7 @@ internal static partial class CatalogueExamples
                 [new FormControl("a", "catalog.p7d.dialog.name", state, start: "files.example"), new FormControl("b", "catalog.p7d.dialog.target", state, start: "192.0.2.10:8080")],
                 [new FormSwitch("c", "catalog.p7d.dialog.tls", state, true, "catalog.p7d.dialog.tls_hint"), new FormControl("d", "catalog.p7d.dialog.note", state, ControlKind.Multiline)])],
             [],
-            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { IconName = Ic.Check }],
+            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, Button.Primary("common.save", Ic.Check)],
             'l');
         // end
     }
@@ -216,12 +232,12 @@ internal static partial class CatalogueExamples
     {
         // show
         const string id = "demo-dialog-notice-form";
-        var notice = new Notice("warn", new T("catalog.p7d.dialog.notice"),
+        var notice = Notice.Warn(new T("catalog.p7d.dialog.notice"),
             new El(Tag.Div, new Button("catalog.p7d.dialog.take", ButtonKind.Tonal) { FormId = id }, new Button("catalog.p7d.dialog.keep", ButtonKind.Tonal) { FormId = id }).Class("cluster"));
         return new DialogCard("catalog.p7d.dialog.title", "/base/catalog",
             [new Form(Here, notice, new FormControl("a", "catalog.p7d.dialog.name", FormState.Empty, start: "files.example")) { Id = id }],
             [new Button("catalog.p7d.dialog.pause", ButtonKind.Quiet) { FormId = id, IconName = Ic.Clock }, new LinkButton("/base/catalog", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }],
-            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }],
+            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }],
             'l');
         // end
     }
@@ -231,7 +247,7 @@ internal static partial class CatalogueExamples
     {
         // show
         // a page says it from its own data, in Define:   page.Badge("/inbox", MenuBadge.Of(unread));   page.Badge("/jobs", MenuBadge.Dot);   page.Badge("/alerts", MenuBadge.Mark);
-        return new Notice("", new T("catalog.p7d.badge.text"));
+        return Notice.Info("catalog.p7d.badge.text");
         // end
     }
 
@@ -264,7 +280,7 @@ internal static partial class CatalogueExamples
             new SettingsForm(
                 [new SettingsSection("catalog.p7d.set.title", [ProxyFields[0], ProxyFields[1]]) { NoteKey = "catalog.p7d.set.warn_hint" }, new SettingsSection("catalog.p7d.set.title", [ProxyFields[2], ProxyFields[3]])],
                 new Dictionary<string, string>(), FormState.Empty, "/base/catalog"),
-            new ActionBar(null, null, new Button("common.save") { FormId = SettingsForm.DefaultId, IconName = Ic.Check }) { Pill = true }).Class("stack");
+            new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = SettingsForm.DefaultId, IconName = Ic.Check }) { Pill = true }).Class("stack");
         // end
     }
 

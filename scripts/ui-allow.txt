@@ -1,0 +1,7 @@
+class	src/Health/Pages/Entries/HeutePage.cs	muted
+class	src/Health/Pages/Entries/Readings.cs	hv
+class	src/Health/Pages/Entries/Readings.cs	hv-unit
+css	src/Health/Pages/Entries/HeutePage.css	.hv
+css	src/Health/Pages/Entries/HeutePage.css	.hv strong
+css	src/Health/Pages/Entries/HeutePage.css	.hv-unit
+css	src/Health/Pages/Entries/HeutePage.css	.row .spark
