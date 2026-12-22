@@ -75,3 +75,9 @@ public sealed record EntryRow(Guid Id, string Kind, DateTimeOffset At, DateOnly 
 
 /// <summary>What Heute shows for one kind: the newest entry and the values of the last seven entries, oldest first, for the spark (blood pressure: the systolic).</summary>
 public sealed record KindToday(Kind Kind, EntryRow Latest, IReadOnlyList<double> Recent);
+
+/// <summary>Today's training (newest first), the minutes of this week and the weekly goal in minutes (null: none set).</summary>
+public sealed record TrainingToday(IReadOnlyList<Health.Workouts.Workout> Workouts, int WeekMinutes, int? GoalMinutes);
+
+/// <summary>What Heute and read_today answer: the latest value of each kind and today's training.</summary>
+public sealed record TodayView(IReadOnlyList<KindToday> Values, TrainingToday Training);

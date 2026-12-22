@@ -2,19 +2,21 @@ using Base.Service;
 using Base.Ui;
 using Health.Goals;
 using Health.Routines;
+using Health.Workouts;
 
 namespace Health.Entries;
 
 /// <summary>
 /// Heute, the start page: the card "Körper" with the newest value of each kind the person has, a small line of the last seven beside it and the value at the right (<see cref="RowList"/> and <see cref="ListRow"/> of the base kit); a row leads to the
 /// list of its kind. Under it the quiet line that says only the person sees these values, and the actions "New value" and "New routine". The card "Routinen" (<see cref="RoutineCard"/>) stands beside the goals (under them on a phone), the values beside both when there is room. Nothing here but the person's own rows: <see cref="ReadToday"/> names the owner (DATA-03). With no entry yet the card is an empty
-/// state with the first step. Before it, only when the person has a goal for steps or water, the card "Ziele heute" with a ring for each. Three service calls, three trips and the session with the shell: the budget says four. No value is ever part of the title or of an address (docs/PLAN.md, "Privacy").
+/// state with the first step. Before it, only when the person has a goal for steps, water or training, the card "Ziele heute" with a ring for each (training: the minutes of this week). Three service calls, four trips and the session with the shell: the budget says five. No value is ever part of the title or of an address (docs/PLAN.md, "Privacy").
 /// </summary>
 [Page("/", Perms.Read)]
-[Budget(Trips = 4)]      // values, goals and routines are three reads of their own tools, one trip each, behind the session with the shell
+[Budget(Trips = 5)]      // the values and today's training (one read, two trips), goals and routines (one trip each), behind the session with the shell
 public sealed class HeutePage(ReadToday read, ListGoals goals, ListRoutines routines, Zones zones, TimeProvider? clock = null) : Page
 {
     private IReadOnlyList<KindToday> _today = [];
+    private TrainingToday _training = new([], 0, null);
     private IReadOnlyList<GoalToday> _goals = [];       // the goals that count per day (steps, water)
     private IReadOnlyList<RoutineToday> _routines = [];
     private DateOnly _day;
@@ -25,7 +27,8 @@ public sealed class HeutePage(ReadToday read, ListGoals goals, ListRoutines rout
         _canWrite = c.Allows(Perms.Write);
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _today = result.Value;
+        _today = result.Value.Values;
+        _training = result.Value.Training;
         var set = await c.Run(goals, default);
         if (!set.Ok) { c.Fail(set.Error!); return; }
         _goals = [.. set.Value.Where(g => g.PerDay)];
@@ -53,7 +56,14 @@ public sealed class HeutePage(ReadToday read, ListGoals goals, ListRoutines rout
         var quiet = new El(Tag.P, new Icon(Ic.Lock), new Text(" "), new T("today.private")).Class("muted");
         // with room, goals and routines stand at the left and the values, which need the width, at the right; on a phone one under the other in that order
         IComponent routines = new SwapPart(RoutineCard.Part, RoutineCard.Of(_routines, _day, _canWrite));
-        IComponent[] left = _goals.Count > 0 ? [new Card("today.goals", new NumberTrio([.. _goals.Select(Goal)])), routines] : [routines];
+        TrioItem[] rings = [.. _goals.Select(Goal)];
+        if (_training.GoalMinutes is { } minutes)
+        {
+            // training stands where the mockup has it: after the first ring (steps), before water
+            var at = _goals.Count > 0 && _goals[0].Kind == Kinds.Steps ? 1 : 0;
+            rings = [.. rings[..at], new TrioItem(new WorkoutText.Dial(_training.WeekMinutes, minutes), new WorkoutText.Under(minutes), "/training"), .. rings[at..]];
+        }
+        IComponent[] left = rings.Length > 0 ? [new Card("today.goals", new NumberTrio(rings)), routines] : [routines];
         page.Add(new PanelRow((1, new El(Tag.Div, left).Class("stack")), (1, new El(Tag.Div, values, quiet).Class("stack"))));
         // "+ Eintrag" is the main action, "New routine" beside it: the top bar on a phone, the dock at the bottom of a wide screen; no second button under the text
         if (_canWrite)
