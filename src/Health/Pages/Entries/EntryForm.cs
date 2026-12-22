@@ -2,7 +2,7 @@ using Base.Ui;
 
 namespace Health.Entries;
 
-/// <summary>What the dialogs "New value" and "Change value" show, written once so both read alike: the value, the lower value (blood pressure only), the day, the time and the note.</summary>
+/// <summary>What the dialogs "New value" and "Change value" show, written once so both read alike: the value, the lower value (blood pressure only), the day and the time side by side and the note; a new value also offers the way to "New training".</summary>
 internal static class EntryForm
 {
     /// <summary>
@@ -11,7 +11,12 @@ internal static class EntryForm
     /// </summary>
     public static IEnumerable<IComponent> Fields(FormState f, Kind? kind, string start, string date, string time, string value = "", string value2 = "", string note = "")
     {
-        if (kind is null) yield return new FormSelect("kind", "entry.field.kind", f, [.. Kinds.All.Select(k => new Choice(k.Key, k.NameKey))], start);
+        if (kind is null)
+        {
+            yield return new FormSelect("kind", "entry.field.kind", f, [.. Kinds.All.Select(k => new Choice(k.Key, k.NameKey))], start);
+            // training is not a value of the body and has its own dialog: a link there, beside the choice of the kinds
+            yield return new LinkButton("/training/new?return=%2F", "workout.instead", ButtonKind.Quiet) { IconName = Ic.Activity, Dialog = true };
+        }
         var two = kind?.HasTwo == true;
         yield return new FormControl("value", two ? "entry.field.value_upper" : "entry.field.value", f, maxLength: 12, start: value).Required().Autofocus().Hints("off", "decimal");
         // the hint under the value speaks only of the chosen kind: sleep may be typed as 7:10, blood pressure asks for the upper value here
@@ -24,8 +29,8 @@ internal static class EntryForm
         else if (two) yield return Hint("entry.hint.bp");
         if (kind is null) yield return new ShownWhen(f, "kind", [Kinds.BloodPressure], new FormControl("value2", "entry.field.value2", f, maxLength: 12).Hints("off", "numeric"));
         else if (two) yield return new FormControl("value2", "entry.field.value2", f, maxLength: 12, start: value2).Required().Hints("off", "numeric");
-        yield return new FormControl("date", "entry.field.date", f, ControlKind.Date, start: date).Required();
-        yield return new FormControl("time", "entry.field.time", f, ControlKind.Time, start: time).Required();
+        yield return new FieldPair(new FormControl("date", "entry.field.date", f, ControlKind.Date, start: date).Required(),
+            new FormControl("time", "entry.field.time", f, ControlKind.Time, start: time).Required());
         yield return new FormControl("note", "entry.field.note", f, ControlKind.Multiline, maxLength: EntryInput.NoteMax, start: note).Hint("entry.field.note_hint");
     }
 
