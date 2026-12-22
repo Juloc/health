@@ -51,8 +51,8 @@ public sealed class GoalPage(ListGoals goals, SetGoal set) : Page
             _goal?.Direction ?? (kind.PerDay ? Directions.AtLeast : Directions.Around));
         var target = new FormControl("target", kind.HasTwo ? "entry.field.value_upper" : "goal.field.target", Form, maxLength: 12, start: _goal is { } g ? Readings.Plain(g.Target) : "").Required().Autofocus().Hints("off", "decimal");
         yield return target;
-        if (kind.AsClock) yield return new El(Tag.P, new T("entry.hint.sleep")).Class("field-hint");
-        if (kind.PerDay) yield return new El(Tag.P, new T("goal.hint.day")).Class("field-hint");
+        if (kind.AsClock) yield return new QuietLine(Ic.Info, new T("entry.hint.sleep"));
+        if (kind.PerDay) yield return new QuietLine(Ic.Info, new T("goal.hint.day"));
         if (kind.HasTwo) yield return new FormControl("target2", "entry.field.value2", Form, maxLength: 12, start: _goal?.Target2 is { } second ? Readings.Plain(second) : "").Required().Hints("off", "numeric");
     }
 }

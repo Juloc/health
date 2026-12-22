@@ -29,5 +29,5 @@ internal static class EntryForm
         yield return new FormControl("note", "entry.field.note", f, ControlKind.Multiline, maxLength: EntryInput.NoteMax, start: note).Hint("entry.field.note_hint");
     }
 
-    private static IComponent Hint(string key) => new El(Tag.P, new T(key)).Class("field-hint");
+    private static IComponent Hint(string key) => new QuietLine(Ic.Info, new T(key));
 }

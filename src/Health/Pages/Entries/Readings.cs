@@ -46,6 +46,6 @@ internal static class Readings
         h.T(kind.UnitKey);
     }
 
-    /// <summary>The round-cornered tile of a kind in the colour of the kind (the kit's <c>cat-mark</c> in <c>cat-n</c>), with its icon.</summary>
-    public static IComponent Tile(Kind kind) => new El(Tag.Span, new Icon(kind.Icon)).Class("cat-mark").Class("cat-" + kind.Cat.ToString(System.Globalization.CultureInfo.InvariantCulture)).Class("cat-soft");
+    /// <summary>The square tile of a kind with its icon on the colour of the kind.</summary>
+    public static IComponent Tile(Kind kind) => new Avatar { IconName = kind.Icon, Cat = kind.Cat, Square = true };
 }
