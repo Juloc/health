@@ -113,3 +113,7 @@ record_intake.id = The id of the medicine.
 record_intake.time = The time of the slot as HH:mm, as list_medications gives it.
 record_intake.state = taken, skipped or open (takes back what was said).
 record_intake.day = The day as yyyy-MM-dd, today or at most 7 days back. Leave it out for today.
+read_import = Shows an import of an Apple Health export file: its state and, per kind, how many values are new, how many are there already, the days and the devices or apps. The file itself is uploaded by the person, not by a tool.
+read_import.id = The id of the import. Leave it out for the newest.
+undo_import = Moves everything one import brought to the bin, except what the person changed; only within 30 days.
+undo_import.id = The id of the import, as read_import gives it.

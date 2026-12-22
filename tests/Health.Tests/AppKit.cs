@@ -29,12 +29,15 @@ internal sealed class AppKit : IAsyncDisposable
     /// <c>AppKit.StartAsync(background: false)</c> starts the app without them, so a test of a page or a service is not disturbed by work that nobody asked for. The base's own hosted services are not
     /// background work in this sense and always run. A service registered by its class (<c>AddHostedService&lt;T&gt;()</c>) or by a factory (<c>AddHostedService(sp =&gt; new T(...))</c>, found by the type the factory returns) can be named; a factory that returns the interface (<c>Func&lt;IServiceProvider, IHostedService&gt;</c>) hides its class, so it cannot.
     /// </summary>
-    private static readonly Type[] BackgroundWork = [typeof(Health.Medicines.IntakeReminderWorker)];
+    private static readonly Type[] BackgroundWork = [typeof(Health.Medicines.IntakeReminderWorker), typeof(Health.Import.ImportWorker)];
 
     private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
     private const string Ip = "192.0.2.7";
 
     private readonly string _schema = "t_" + Guid.NewGuid().ToString("N");
+
+    /// <summary>The data folder of this app (BASE_DATA), removed with it.</summary>
+    public string DataFolder { get; } = Directory.CreateTempSubdirectory("health-test-").FullName;
     private NpgsqlDataSource _data = null!;
     public WebApplication App { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
@@ -49,6 +52,7 @@ internal sealed class AppKit : IAsyncDisposable
         kit.App = HealthHost.Build([], b =>
         {
             b.Configuration["BASE_DB"] = connection;
+            b.Configuration["BASE_DATA"] = kit.DataFolder;
             b.Configuration["BASE_SECRET_KEY"] = Key;
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
             b.WebHost.UseTestServer();
@@ -116,6 +120,7 @@ internal sealed class AppKit : IAsyncDisposable
         Client?.Dispose();
         if (App is not null) await App.DisposeAsync();
         await _data.DisposeAsync();
+        Directory.Delete(DataFolder, recursive: true);
         await using var admin = NpgsqlDataSource.Create(Database());
         await using var cmd = admin.CreateCommand($"drop schema {_schema} cascade");
         await cmd.ExecuteNonQueryAsync();

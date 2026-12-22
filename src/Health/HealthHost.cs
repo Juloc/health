@@ -7,6 +7,7 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
 using Health.Entries;
+using Health.Import;
 using Health.Medicines;
 
 namespace Health;
@@ -74,6 +75,10 @@ public static class HealthHost
         builder.Services.AddBinPurge("medicines");        // a medicine takes its intakes with it
         builder.Services.AddSingleton<IntakeReminderRound>();
         builder.Services.AddHostedService<IntakeReminderWorker>();
+        builder.Services.AddSingleton(new ImportFiles(Path.Combine(builder.Configuration["BASE_DATA"] ?? "data", "imports")));
+        builder.Services.AddSingleton(new ImportLimits());
+        builder.Services.AddSingleton<ImportRound>();
+        builder.Services.AddHostedService<ImportWorker>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
