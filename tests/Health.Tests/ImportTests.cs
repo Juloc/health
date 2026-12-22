@@ -54,7 +54,8 @@ public class ImportTests
 
         static void Entry(ZipArchive zip, string name, string text)
         {
-            using var writer = new StreamWriter(zip.CreateEntry(name).Open(), new UTF8Encoding(false));
+            // the smallest form, as whoever builds a bomb would: ordinary compression of a repeated text can stay under the ratio
+            using var writer = new StreamWriter(zip.CreateEntry(name, CompressionLevel.SmallestSize).Open(), new UTF8Encoding(false));
             writer.Write(text);
         }
     }
@@ -212,6 +213,10 @@ public class ImportTests
         Assert.Empty((await Take(kit, owner, body)).Counts);
         Assert.Empty(await Entries(kit, owner, "weight"));
         Assert.Equal(60m, Assert.Single(await Entries(kit, owner, "pulse")).Value);
+
+        // removing the account takes everything with it, a fetched value in the bin included
+        await Run(kit, owner, Svc<DeleteEntry>(kit), pulse.Id);
+        await Svc<NpgsqlDataSource>(kit).ExecAsync("delete from users where id = $1", Ct, owner.Id);
     }
 
     [Fact]
