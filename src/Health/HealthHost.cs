@@ -7,6 +7,7 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
 using Health.Entries;
+using Health.Medicines;
 
 namespace Health;
 
@@ -24,16 +25,17 @@ public static class HealthHost
     public static BaseAppOptions Options => new(AppIdValue, "Gesundheit", typeof(HealthHost).Assembly)
     {
         Migrations = [Migrations],
-        Description = new Localized("Your own health record: body values, training and routines, private by default", "Deine eigene Gesundheitsakte: Körperwerte, Training und Routinen, standardmäßig privat"),
+        Description = new Localized("Your own health record: body values, training, routines and medicines, private by default", "Deine eigene Gesundheitsakte: Körperwerte, Training, Routinen und Medikamente, standardmäßig privat"),
         Icon = "activity",
         AppIcon = "health",          // the designed icon set of the family for the browser and the installed app; the same id as BaseAppIcon in Directory.Build.props
         AccentColor = "#1f1f1f",          // neutral, the same as --accent-color in Assets/app.css: the colours of the app are those of the kinds
-        // the menu: Heute (the start page), Verlauf (the weight first) and Training, and the settings at the foot (and in the person menu)
+        // the menu: Heute (the start page), Verlauf (the weight first), Training and Medikamente, and the settings at the foot (and in the person menu)
         Places =
         [
             new("/", "nav.today", "activity", Perms.Read, Also: ["/routines"]),
             new("/history", "nav.history", "list", Perms.Read, Also: ["/kind"]),
             new("/training", "nav.training", "flame", Perms.Read),
+            new("/medikamente", "nav.medicines", "pill", Perms.Read),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         // the one table of SEC-03. The administrator holds every permission for the person they are, and the services name the owner of every row, so no role reads the rows of another person (docs/PLAN.md, "Privacy")
@@ -69,6 +71,9 @@ public static class HealthHost
         builder.Services.AddBinPurge("entries");          // what stays in the bin for more than 30 days goes (decision 484)
         builder.Services.AddBinPurge("routines");         // a routine takes its ticks with it
         builder.Services.AddBinPurge("workouts");
+        builder.Services.AddBinPurge("medicines");        // a medicine takes its intakes with it
+        builder.Services.AddSingleton<IntakeReminderRound>();
+        builder.Services.AddHostedService<IntakeReminderWorker>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
