@@ -1,0 +1,23 @@
+using Base.Ui;
+
+namespace Health.Entries;
+
+/// <summary>What the dialogs "New value" and "Change value" show, written once so both read alike: the value, the lower value (blood pressure only), the day, the time and the note.</summary>
+internal static class EntryForm
+{
+    /// <summary>
+    /// The fields. For a new value (<paramref name="kind"/> null) the kind is chosen in the form, so the lower value shows only while blood pressure is chosen (<see cref="ShownWhen"/>, no script) and is not required by the browser, which would block
+    /// a hidden field; the server asks for it. For a change the kind is fixed and the lower value stands only for blood pressure. The cursor starts in the value.
+    /// </summary>
+    public static IEnumerable<IComponent> Fields(FormState f, Kind? kind, string start, string date, string time, string value = "", string value2 = "", string note = "")
+    {
+        if (kind is null) yield return new FormSelect("kind", "entry.field.kind", f, [.. Kinds.All.Select(k => new Choice(k.Key, k.NameKey))], start);
+        var two = kind?.HasTwo == true;
+        yield return new FormControl("value", two ? "entry.field.value_upper" : "entry.field.value", f, maxLength: 12, start: value).Required().Autofocus().Hints("off", "decimal").Hint(two ? "entry.field.value_hint_bp" : "entry.field.value_hint");
+        if (kind is null) yield return new ShownWhen(f, "kind", [Kinds.BloodPressure], new FormControl("value2", "entry.field.value2", f, maxLength: 12).Hints("off", "numeric"));
+        else if (two) yield return new FormControl("value2", "entry.field.value2", f, maxLength: 12, start: value2).Required().Hints("off", "numeric");
+        yield return new FormControl("date", "entry.field.date", f, ControlKind.Date, start: date).Required();
+        yield return new FormControl("time", "entry.field.time", f, ControlKind.Time, start: time).Required();
+        yield return new FormControl("note", "entry.field.note", f, ControlKind.Multiline, maxLength: EntryInput.NoteMax, start: note).Hint("entry.field.note_hint");
+    }
+}

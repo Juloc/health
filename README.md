@@ -5,7 +5,9 @@ Gesundheit is your own health record, kept on your own server: body values, trai
 ## What it does
 
 - **Write a value down.** Pick the kind, type the value, and the day and time are filled in for now. Blood pressure takes both numbers; sleep can be typed as 7:10.
-- **See today at a glance.** "Heute" lists the latest value of each kind with a small line of the last seven, and leads to the full list of that kind, newest first, where you can delete an entry.
+- **Change or delete a value.** Open a value from the list of its kind to change it. Delete moves it to the bin for 30 days; "Undo" in the message that follows brings it back.
+- **See today at a glance.** "Heute" lists the latest value of each kind, one line each, with a small line of the last seven, and leads to the full list of that kind, newest first.
+- **Let your AI help.** An AI you connect (Settings, Access tokens) can record, list, change and delete your values like you can; writing and deleting ask you first unless you free them.
 - **Keep it private.** Every value belongs to the person who wrote it.
 - **Use it like an app.** Install it on the home screen of your phone; it follows your light or dark setting and speaks German and English.
 

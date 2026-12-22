@@ -2,7 +2,7 @@
 # "{{select ...}}" is replaced by the first value of that query against the throwaway database, so a page of one entry needs no id written here.
 # "@start /path" names the page a signed-in person lands on when it is not "/" (an app whose home is elsewhere). "@behaviours" runs the behaviours of the start app's own pages (a list of rows with choosing, the head over a long list, a deferred part);
 # they are for the start app's pages, so an app with its own pages leaves it out (the base repository always runs them).
-# the pages of the app: the form of a new entry (also with a kind preset), the list of each kind (a kind that does not exist is a 404 and not walked), the question before a delete
+# the pages of the app: the form of a new entry (also with a kind preset), the list of each kind (a kind that does not exist is a 404 and not walked), the dialog that changes an entry
 /entries/new
 /entries/new?kind=bp
 /kind/weight
@@ -12,7 +12,7 @@
 /kind/steps
 /kind/water
 /kind/mood
-/entries/{{select id from entries order by at desc limit 1}}/delete
+/entries/{{select id from entries order by at desc limit 1}}
 /base/catalog
 # the catalogue's demo desk: a whole desktop shell (SHELL-03), the launcher on a phone
 /base/catalog/desk

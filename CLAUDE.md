@@ -27,8 +27,8 @@ Built on the shared base of the app family. base version: **2.0.1-dev.68** (the 
 | `src/Health/HealthHost.cs` | The app's definition (`BaseAppOptions`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
 | `src/Health/Data/Entries/` | Records of the body values: `Kinds` (the fixed catalogue with ranges), the input that checks itself, the rows. |
 | `src/Health/Logic/` | Writes and rules of more than one statement; a method takes a transaction (made when the app needs it). |
-| `src/Health/Service/Entries/` | One class per operation (area, operation, permission): `CreateEntry`, `ReadToday`, `ReadKindEntries`, `ReadEntry`, `DeleteEntry`. |
-| `src/Health/Pages/Entries/` | One class per page: Heute (`/`), new entry, one kind's entries, the question before a delete. `Pages/Settings/`: the settings page. |
+| `src/Health/Service/Entries/` | One class per operation (area, operation, permission): `AddEntry`, `UpdateEntry`, `DeleteEntry` (to the bin), `RestoreEntry`, `ReadToday`, `ListKinds`, `ListEntries`, `ReadEntry`; all are `[Tool]`, their lines are in `Texts/tools.en.txt`. |
+| `src/Health/Pages/Entries/` | One class per page: Heute (`/`), new entry and change entry (dialogs), one kind's entries, delete and restore (posts). `Pages/Settings/`: the settings page. |
 | `src/Health/Components/` | Parts of the app's own subject only, each told to the base chief; never a stopgap or a copy of a base part (CODE-07), each with its `.css` and `.js` beside it. |
 | `src/Health/Integrations/`, `Workers/` | Only when needed: code that talks to another system; background and timed jobs. |
 | `src/Health/Texts/` | `de.txt` and `en.txt`: every text a person reads. |

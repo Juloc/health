@@ -24,6 +24,9 @@ internal static class Readings
         if (value2 is { } second) { h.Text("/"); h.Num((double)second, kind.Decimals); }
     }
 
+    /// <summary>A stored number as the form takes it back: a point, no trailing zeros (<c>78.4</c>); the field accepts it in every language.</summary>
+    public static string Plain(decimal v) => v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>The value big, the unit small under it (HeutePage.css): the right side of a row.</summary>
     public sealed class Value(Kind kind, EntryRow e) : IComponent
     {

@@ -5,6 +5,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - Body values by hand: weight, sleep, resting pulse, blood pressure, steps, water and mood; "Heute" shows the latest value of each kind with a small line of the last seven; the list of a kind with delete. Every entry is only ever seen by the person who wrote it.
+- A value is added and changed in a dialog; Delete is set apart in the dialog, moves the value to the bin and the message has Undo. What stays in the bin for 30 days is removed.
+- Heute shows each kind as one line at 375 px; the value stays at the end and does not wrap.
+- Tools for an AI: today, kinds, list, read, add, change, delete and restore a value. Delete always asks; a token that only reads cannot write.
 - The example list of the base is gone.
 
 ## 0.1.0

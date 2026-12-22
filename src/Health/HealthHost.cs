@@ -56,6 +56,7 @@ public static class HealthHost
         var definition = options is null ? Options : options(Options);
         if (args.Contains(ConnectDemoFlag)) definition = definition with { Connect = ConnectDemo };
         builder.AddBase(definition);
+        builder.Services.AddBinPurge("entries");          // what stays in the bin for more than 30 days goes (decision 484)
         var app = builder.Build();
         app.UseBase();
         app.MapBase();

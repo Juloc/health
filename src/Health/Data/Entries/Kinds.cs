@@ -7,9 +7,10 @@ namespace Health.Entries;
 /// <summary>
 /// One kind of body value of the fixed catalogue (<see cref="Kinds"/>). <see cref="Key"/> is what the table and the address hold; the name and the unit are texts (<c>kind.{key}</c>, <c>kind.{key}.unit</c>).
 /// <see cref="Min"/> to <see cref="Max"/> is the allowed range of the value, <see cref="Decimals"/> how many places it keeps; <see cref="Min2"/> and <see cref="Max2"/> exist only for a kind with a second value (blood pressure).
+/// <see cref="Cat"/> is the colour of the kit's categories (0 to 9) the kind is drawn in; <see cref="Unit"/> is the unit in English, for the tools (a model reads no text file of the app; pages use the text <c>kind.{key}.unit</c>).
 /// <see cref="AsClock"/> says the value is hours that are shown as h:mm (sleep).
 /// </summary>
-public sealed record Kind(string Key, decimal Min, decimal Max, int Decimals, string Icon, decimal? Min2 = null, decimal? Max2 = null, bool AsClock = false)
+public sealed record Kind(string Key, decimal Min, decimal Max, int Decimals, string Icon, int Cat, string Unit, decimal? Min2 = null, decimal? Max2 = null, bool AsClock = false)
 {
     public bool HasTwo => Min2 is not null;
     public string NameKey => "kind." + Key;
@@ -23,13 +24,13 @@ public static class Kinds
 
     public static readonly IReadOnlyList<Kind> All =
     [
-        new(Weight, 20m, 400m, 1, Ic.Activity),
-        new(Sleep, 0m, 24m, 2, Ic.Moon, AsClock: true),
-        new(Pulse, 20m, 250m, 0, Ic.Bolt),
-        new(BloodPressure, 50m, 260m, 0, Ic.Clipboard, Min2: 30m, Max2: 180m),
-        new(Steps, 0m, 200000m, 0, Ic.Right),
-        new(Water, 0m, 20m, 1, Ic.Globe),
-        new(Mood, 1m, 5m, 0, Ic.Sun),
+        new(Weight, 20m, 400m, 1, Ic.Activity, 1, "kg"),
+        new(Sleep, 0m, 24m, 2, Ic.Moon, 6, "h", AsClock: true),
+        new(Pulse, 20m, 250m, 0, Ic.Bolt, 3, "bpm"),
+        new(BloodPressure, 50m, 260m, 0, Ic.Clipboard, 0, "mmHg", Min2: 30m, Max2: 180m),
+        new(Steps, 0m, 200000m, 0, Ic.Right, 2, "steps"),
+        new(Water, 0m, 20m, 1, Ic.Globe, 0, "l"),
+        new(Mood, 1m, 5m, 0, Ic.Sun, 5, "1 to 5"),
     ];
 
     public static IReadOnlyList<string> Keys { get; } = [.. All.Select(k => k.Key)];

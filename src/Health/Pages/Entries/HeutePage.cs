@@ -22,20 +22,18 @@ public sealed class HeutePage(ReadToday read) : Page
     }
 
     private static IComponent Row(KindToday t) =>
-        new ListRow(new Lead(t.Kind.Icon), new T(t.Kind.NameKey), Readings.Sub(t.Latest), new Spark(t.Recent) { Min = null }, new Readings.Value(t.Kind, t.Latest)) { Href = "/kind/" + t.Kind.Key };
+        new ListRow(new Lead(t.Kind.Icon, "c"), new T(t.Kind.NameKey), Readings.Sub(t.Latest), new Readings.Value(t.Kind, t.Latest)) { Href = "/kind/" + t.Kind.Key, Extra = [new Spark(t.Recent) { Min = null, Cat = t.Kind.Cat }] };
 
     public override void Define(PageBody page)
     {
         page.Title("today.title").Layout("narrow stack");
         if (_today.Count == 0)
-            page.Add(new Card("today.body", _canWrite
-                ? new EmptyState(Ic.Activity, "today.empty", "today.empty_text", "/entries/new", "entry.add") { Dialog = true }
-                : new EmptyState(Ic.Activity, "today.empty")));
+            page.Add(new Card("today.body", new EmptyState(Ic.Activity, "today.empty", _canWrite ? "today.empty_text" : null)));
         else
             page.Add(new Card("today.body", new RowList(_today.Select(Row)) { Variant = ListVariant.Rows }) { Flush = true, Id = "body" });
         page.Add(new El(Tag.P, new Icon(Ic.Lock), new Text(" "), new T("today.private")).Class("muted"));
-        // "+ Eintrag" stands in the pill; the empty state already offers it as the first step
-        if (_canWrite && _today.Count > 0)
+        // "+ Eintrag" is the page's one action: the top bar on a phone, the dock at the bottom of a wide screen; no second button under the text
+        if (_canWrite)
             page.Add(new ActionBar(null, null, new LinkButton("/entries/new", "entry.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true });
     }
 }
