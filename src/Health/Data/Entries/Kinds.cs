@@ -18,9 +18,6 @@ public sealed record Kind(string Key, decimal Min, decimal Max, int Decimals, st
     public bool PerDay => Key is Kinds.Steps or Kinds.Water;
     public string NameKey => "kind." + Key;
     public string UnitKey => "kind." + Key + ".unit";
-
-    /// <summary>The series colour of a chart that looks like the category colour <see cref="Cat"/>: the chart's series colours (<c>--chart-n</c>) are in another order than the categories (<c>--cat-n</c>) up to 7.</summary>
-    public int ChartColour => Cat switch { 1 => 5, 2 => 6, 3 => 2, 4 => 7, 5 => 4, 6 => 1, _ => Cat };
 }
 
 /// <summary>The fixed catalogue of the kinds (docs/PLAN.md, "Data": weight, sleep, resting pulse, blood pressure, steps, water, mood) and the reading of a typed value against it. Pure: nothing here asks a database.</summary>

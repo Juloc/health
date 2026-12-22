@@ -98,13 +98,19 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
     {
         var two = kind.HasTwo;
         ChartSeries[] series = two
-            ? [ChartSeries.Keyed("trend.upper", kind.ChartColour), ChartSeries.Keyed("trend.lower", 0)]
-            : [ChartSeries.Keyed(kind.NameKey, kind.ChartColour)];
+            ? [ChartSeries.Keyed("trend.upper", 0) with { Cat = kind.Cat }, ChartSeries.Keyed("trend.lower", 1) with { Cat = 0 }]
+            : [ChartSeries.Keyed(kind.NameKey, 0) with { Cat = kind.Cat }];
         var points = _trend.Points.Select(p => new ChartPoint(p.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             two ? [(double)p.Value, (double)(p.Value2 ?? 0m)] : [(double)p.Value]) { Day = p.Day }).ToList();
+        ChartTarget[] targets = _trend.Goal is not { } goal ? []
+            : goal.Target2 is { } lower ? [ChartTarget.Keyed("goal.title", (double)goal.Target), ChartTarget.Keyed("goal.title", (double)lower)]
+            : [ChartTarget.Keyed("goal.title", (double)goal.Target)];
         return new Chart("trend", series, points)
         {
-            Kind = two ? ChartKind.Lines : ChartKind.Area,
+            // what is counted over a day starts at zero; a weight or a pulse would be a flat line from there, so its scale stays close to the values and the goal
+            Kind = kind.PerDay ? ChartKind.Area : ChartKind.Lines,
+            Scale = kind.PerDay ? null : ChartScale.Close,
+            Targets = targets,
             Format = kind.AsClock ? static v => Kinds.Clock((decimal)v) : null,
             Empty = new EmptyState(Ic.Activity, "trend.empty") { Compact = true },
         };

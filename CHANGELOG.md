@@ -18,6 +18,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - A goal per kind (at least, at most or around), set and removed in a dialog. With a goal for steps or water, "Heute" shows "Goals today" with a ring for each. An AI can list, set and remove goals; removing asks first.
 - Training: type, minutes, distance and note, one week at a time with the minutes per day and the list by day, delete with "Undo", and a weekly goal in minutes with a ring on "Training" and "Heute". An AI can list, add, change, delete and restore training and set or remove the goal; deleting and removing ask first. The menu has "Training" after "Verlauf".
 - Medicines with dose, times, weekdays, from and to, and a pause; "Medikamente" with today's intakes to tick or skip, a card on "Heute", delete with "Undo", and a reminder at each time that names no medicine, dose or time. An AI can list, add, change, delete and record intakes; deleting asks first. The menu has "Medikamente" after "Training".
+- The chart of a kind shows the goal as a named line; weight, sleep, pulse, blood pressure and mood keep the scale close to the values, steps and water start at zero.
 
 ## 0.1.0
 
