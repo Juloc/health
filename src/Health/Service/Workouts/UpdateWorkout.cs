@@ -1,0 +1,43 @@
+using System.Globalization;
+using Base.Core;
+using Base.Service;
+using Health.Entries;
+
+namespace Health.Workouts;
+
+/// <param name="Id">The training.</param>
+/// <param name="Type">The new type; left out: it stays.</param>
+/// <param name="Minutes">The new minutes; left out: they stay.</param>
+/// <param name="Km">The new distance in kilometres; an empty text clears it, left out: it stays.</param>
+/// <param name="Date">The new local day (yyyy-MM-dd); left out: it stays.</param>
+/// <param name="Time">The new local time (HH:mm); left out: it stays.</param>
+/// <param name="Note">The new note; an empty text clears it, left out: it stays.</param>
+public sealed record WorkoutChange(Guid Id, string? Type = null, string? Minutes = null, string? Km = null, string? Date = null, string? Time = null, string? Note = null);
+
+/// <summary>
+/// Changes one of the person's training; what is not given stays. It is read first (the statement names the owner and leaves out the bin, DATA-03), the merged input then checks itself like a new one (FORM-02). Each change counts the version up.
+/// No undo of its own (the base's undo works from an id alone, which cannot hold the old values).
+/// </summary>
+[Tool]
+public sealed class UpdateWorkout(Zones zones) : Service<WorkoutChange, None>
+{
+    public override ServiceInfo Info => new(Op.Write, Perms.Write);
+
+    protected override async ValueTask<Result<None>> Run(Call<WorkoutChange> c)
+    {
+        var rows = await c.Tx.QueryAsync($"select {WorkoutColumns.List} from workouts where id = $1 and user_id = $2 and deleted_at is null for update", WorkoutColumns.Row, c.Ct, c.In.Id, c.UserId);
+        if (rows.Count != 1) return Error.NotFound();
+        var old = rows[0];
+        var zone = zones.For(c.Caller).Id;
+        var (date, time) = EntryInput.Local(old.At, zone);
+        var w = new WorkoutInput(c.In.Type ?? old.Type, c.In.Minutes ?? old.Minutes.ToString(CultureInfo.InvariantCulture), c.In.Km ?? Km(old.Distance),
+            c.In.Date ?? date, c.In.Time ?? time, c.In.Note ?? old.Note).Clean(zone);
+        if (w.Check.Error is { } problem) return problem;
+        await c.Tx.ExecAsync("update workouts set type = $3, started_at = $4, day = $5, minutes = $6, distance_m = $7, note = $8, version = version + 1, updated_at = now(), updated_by = $2 where id = $1 and user_id = $2 and deleted_at is null",
+            c.Ct, c.In.Id, c.UserId, w.Type, w.At, w.Day, w.Minutes, w.Distance, w.Note.Length == 0 ? null : w.Note);
+        return new None();
+    }
+
+    /// <summary>A stored distance as the form takes it back: kilometres with a point (<c>5.2</c>), empty for none.</summary>
+    internal static string Km(int? metres) => metres is { } m ? (m / 1000m).ToString("0.###", CultureInfo.InvariantCulture) : "";
+}
