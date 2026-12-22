@@ -40,7 +40,6 @@ source.import = Import
 source.account = Konto
 hint.saved = Eintrag gespeichert.
 hint.entry_deleted = Eintrag gelöscht.
-connect.scope.demo = Die Demo lesen (die App hat nichts dahinter; das zeigt nur, wie eine App ein Recht formuliert)
 entry.edit = Wert ändern
 entry.field.value_upper = Oberer Wert
 hint.entry_restored = Eintrag zurück.

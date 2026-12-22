@@ -40,7 +40,6 @@ source.import = Import
 source.account = Account
 hint.saved = Entry saved.
 hint.entry_deleted = Entry deleted.
-connect.scope.demo = Read the demo (the app has nothing behind it; this only shows how an app words a right)
 entry.edit = Change value
 entry.field.value_upper = Upper value
 hint.entry_restored = Entry back.

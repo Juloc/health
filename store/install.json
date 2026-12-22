@@ -1,8 +1,8 @@
 {
   "label": "Gesundheit",
   "summary": {
-    "de": "Werte, Verlauf, Ziele und Routinen, nur für dich",
-    "en": "Values, history, goals and routines, for you only"
+    "de": "Werte, Verlauf, Ziele, Routinen, Training und Medikamente, nur für dich",
+    "en": "Values, history, goals, routines, training and medicines, for you only"
   },
   "symbol": "activity",
   "image": "ghcr.io/juloc/health",
