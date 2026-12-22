@@ -19,12 +19,17 @@ public sealed class RoutinesPage(ListRoutines list) : Page
         _routines = result.Value;
     }
 
+    private static Card List(IEnumerable<RoutineToday> routines) =>
+        new(null, new RowList(routines.Select(r => (IComponent)new ListRow(new Lead(Ic.Check), new Text(r.Name), new RoutineText(r.Days, r.PerWeek, r.Active)) { Href = "/routines/" + r.Id.ToString("D") }))) { Flush = true };
+
     public override void Define(PageBody page)
     {
         page.Title("routine.title").Back("/").Place("/");
-        page.Add(_routines.Count == 0
-            ? new Card(null, new EmptyState(Ic.Check, "routine.none", null))
-            : new Card(null, new RowList(_routines.Select(r => (IComponent)new ListRow(new Lead(Ic.Check), new Text(r.Name), new RoutineText(r.Days, r.PerWeek, r.Active)) { Href = "/routines/" + r.Id.ToString("D") }))) { Flush = true });
+        // on a wide screen two columns, in the order of the list: the first half at the left, the rest at the right; on a phone one card under the other
+        var half = (_routines.Count + 1) / 2;
+        if (_routines.Count == 0) page.Add(new Card(null, new EmptyState(Ic.Check, "routine.none", null)));
+        else if (_routines.Count == 1) page.Add(List(_routines));
+        else page.Add(new PanelRow((1, List(_routines.Take(half))), (1, List(_routines.Skip(half)))));
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/routines/new", "routine.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true });
     }
 }
