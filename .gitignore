@@ -13,6 +13,6 @@ data/
 # and the data folder's own files are named
 !**/Data/
 secret.key
-install.json
+/install.json
 shots/
 core.[0-9]*
