@@ -14,7 +14,7 @@ public sealed class ListKinds : Service<None, IReadOnlyList<KindInfo>>
 
     protected override ValueTask<Result<IReadOnlyList<KindInfo>>> Run(Call<None> c)
     {
-        IReadOnlyList<KindInfo> list = [.. Kinds.All.Select(k => new KindInfo(k.Key, k.Unit, k.Decimals, k.Min, k.Max, k.HasTwo, k.Min2, k.Max2))];
+        var list = Kinds.All.Select(k => new KindInfo(k.Key, k.Unit, k.Decimals, k.Min, k.Max, k.HasTwo, k.Min2, k.Max2)).ToList();
         return ValueTask.FromResult<Result<IReadOnlyList<KindInfo>>>(list);
     }
 }
