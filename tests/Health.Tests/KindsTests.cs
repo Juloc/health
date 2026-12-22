@@ -6,7 +6,7 @@ namespace Health.Tests;
 public class KindsTests
 {
     private static EntryInput Input(string kind, string value, string value2 = "", string date = "2026-12-13", string time = "07:10", string note = "") =>
-        new(kind, value, value2, date, time, note, "UTC");
+        new(kind, value, value2, date, time, note);
 
     [Theory]
     [InlineData("weight", "20", true)]
@@ -86,7 +86,7 @@ public class KindsTests
     [Fact]
     public void Every_wrong_field_is_named_at_once()
     {
-        var error = new EntryInput("", "x", "", "not a date", "25:99", new string('n', EntryInput.NoteMax + 1), "UTC").Clean().Check.Error!;
+        var error = new EntryInput("", "x", "", "not a date", "25:99", new string('n', EntryInput.NoteMax + 1)).Clean().Check.Error!;
         Assert.Equal(["date", "kind", "note", "time"], error.Fields!.Keys.Order().ToArray());
         var bp = Input("bp", "", "", "", "").Clean().Check.Error!;
         Assert.Equal(["date", "time", "value", "value2"], bp.Fields!.Keys.Order().ToArray());
@@ -95,7 +95,7 @@ public class KindsTests
     [Fact]
     public void The_local_time_is_stored_as_the_moment_and_the_day_stays_the_local_day()
     {
-        var clean = new EntryInput("weight", "80", "", "2026-12-13", "00:30", "", "Europe/Berlin").Clean();
+        var clean = new EntryInput("weight", "80", "", "2026-12-13", "00:30", "").Clean("Europe/Berlin");
         Assert.Equal(new DateOnly(2026, 12, 13), clean.Day);
         Assert.Equal(new DateTimeOffset(2026, 12, 12, 23, 30, 0, TimeSpan.Zero), clean.At);
     }
