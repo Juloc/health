@@ -12,7 +12,8 @@ public sealed class ReadRoutine : Service<Guid, Routine>
 
     protected override async ValueTask<Result<Routine>> Run(Call<Guid> c)
     {
-        var rows = await c.Sql.QueryAsync($"select {RoutineColumns.List} from routines where id = $1 and user_id = $2 and deleted_at is null", RoutineColumns.Row, c.Ct, c.In, c.UserId);
+        var rows = await c.Sql.QueryAsync($"select {RoutineColumns.List}, created_at, updated_at from routines where id = $1 and user_id = $2 and deleted_at is null",
+            static r => RoutineColumns.Row(r) with { CreatedAt = r.GetFieldValue<DateTimeOffset>(5), UpdatedAt = r.GetFieldValue<DateTimeOffset>(6) }, c.Ct, c.In, c.UserId);
         return rows.Count == 1 ? rows[0] : Error.NotFound();
     }
 }

@@ -34,7 +34,7 @@ public sealed class EditRoutinePage(ReadRoutine read, UpdateRoutine update) : Pa
     {
         var here = "/routines/" + _routine.Id.ToString("D");
         page.Title("routine.edit").AddDialog(new FormDialog<Routine>("routine.edit", here + "/edit", here, _routine,
-            r => [.. RoutineForm.Fields(Form, r), new FormCheck("active", "routine.field.active", Form, r.Active)])
+            r => [.. RoutineForm.Fields(Form, r), new FormCheck("active", "routine.field.active", Form, r.Active), new MadeLine(r.CreatedAt, r.UpdatedAt)])
         {
             SubmitKey = "entry.save",
             FormId = "dialog-form",

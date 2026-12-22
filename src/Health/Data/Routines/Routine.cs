@@ -6,7 +6,13 @@ namespace Health.Routines;
 /// One routine of a person. Either <see cref="Days"/> names the weekdays it is due on (1 is Monday, 7 is Sunday) and <see cref="PerWeek"/> is null, or <see cref="Days"/> is empty and
 /// <see cref="PerWeek"/> says how often a week. A routine that is not <see cref="Active"/> is paused and never due.
 /// </summary>
-public sealed record Routine(Guid Id, string Name, int[] Days, int? PerWeek, bool Active);
+public sealed record Routine(Guid Id, string Name, int[] Days, int? PerWeek, bool Active)
+{
+    /// <summary>When it was made and last changed; read only for one routine (the dialog that changes it).</summary>
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset UpdatedAt { get; init; }
+}
 
 /// <summary>A routine as it stands today, in the person's time zone: ticked today or not, how often this ISO week (Monday to Sunday), and whether Heute shows it.</summary>
 public sealed record RoutineToday(Guid Id, string Name, int[] Days, int? PerWeek, bool Active, bool DoneToday, int DoneThisWeek, bool DueToday);
