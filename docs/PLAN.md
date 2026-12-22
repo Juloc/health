@@ -85,7 +85,7 @@ Health data is the most sensitive data of the family. What protects it, against 
 The server must read the values to draw pages and charts, so whoever runs the server can in principle read them; no design here prevents that, and the plan does not pretend it does. What can be done:
 
 - **Own database** for health instead of the shared PostgreSQL (owner, 2026-12-12: as always, the shared one by default, switchable to an own one): other apps' database users and a dump of the shared database never contain health rows.
-- **Sealed values** (not chosen for 1.0; owner, 2026-12-12: "ganz normal"): `value`, `value2` and `note` stored encrypted with a key held by the app (like base's `SecretBox` for keys), so a database dump or backup alone shows dates and kinds but not values. Costs: no SQL sums over values (the app sums in memory, fine at family size), a key that must be kept and backed up apart from the data. Never own cryptography: it uses the same .NET primitive and key handling as `SecretBox` (C-13), and it should be a base part, not health's own code.
+- **Sealed values** (not chosen for 1.0; owner, 2026-12-12): `value`, `value2` and `note` stored encrypted with a key held by the app (like base's `SecretBox` for keys), so a database dump or backup alone shows dates and kinds but not values. Costs: no SQL sums over values (the app sums in memory, fine at family size), a key that must be kept and backed up apart from the data. Never own cryptography: it uses the same .NET primitive and key handling as `SecretBox` (C-13), and it should be a base part, not health's own code.
 
 ## Where the data comes from
 
@@ -150,8 +150,8 @@ Diagnoses or medical advice, recipes and meal planning (cook and the AI app do t
 - 2026-12-12 (form on the mockups):
   - **What 1.0 holds:** body values, training, steps, goals, routines **plus the medical side** (medication with reminders).
   - **Meals and calories must be tracked too**, and connected with the cookbook (`cook`), which is connected with the shopping list (`todo`) and `pantry`, so the family has an overview; the AI makes recipes healthier, knows the family's likes, and plans everything automatically and simply. Proposal of this plan for the line: health keeps the **meal log** (what a person ate, kcal and nutrients, it is body data); cook keeps recipes, the meal plan and nutrition per recipe and writes "eaten" into health on the person's press; the AI app plans and suggests through the tools of cook, todo, pantry and health. Agreed by the owner on 2026-12-13 (through the coordinator): health keeps the meal log, cook writes "eaten" on the person's press.
-  - **Phones:** the owner uses Android, the second person an iPhone. Both phone doors come in 1.0 (slice 8); first by hand and the export file.
+  - **Phones:** both Android and iPhone are used. Both phone doors come (slice 8); first by hand and the export file.
   - **Who:** the owner and the second person, each private; sharing only by switch on Freigaben.
-  - **Protection on the server:** "ganz normal, beide Optionen wie immer": the shared PostgreSQL by default, switchable per app to an own database, like every store app; no sealed values in 1.0.
+  - **Protection on the server:** the shared PostgreSQL by default, switchable per app to an own database, like every store app; no sealed values in 1.0.
 
 Building starts only when the owner says so.
