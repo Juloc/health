@@ -19,12 +19,12 @@ public sealed record MedicationChange(Guid Id, string? Name = null, string[]? Ti
 
 /// <summary>
 /// Changes a medicine of the person; what is not given stays, and what was said about earlier intakes stays. It is read first (the statement names the owner and leaves out the bin, DATA-03); the merged input then checks itself like a new one (FORM-02).
-/// No undo of its own (the base's undo works from an id alone, which cannot hold the old values).
+/// It overwrites what was there and keeps no earlier state (the base's undo takes an id alone, which cannot hold the old values), so a tool call of it always asks.
 /// </summary>
 [Tool]
 public sealed class UpdateMedication : Service<MedicationChange, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write);
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<MedicationChange> c)
     {
