@@ -68,3 +68,7 @@
 /training/goal
 /training/goal/remove
 /training/{{select id from workouts order by started_at desc limit 1}}
+# the medicines: today's intakes and the list, the dialog of a new one and the one that changes it
+/medikamente
+/medikamente/new
+/medikamente/00000000-0000-7000-8000-0000000000b1

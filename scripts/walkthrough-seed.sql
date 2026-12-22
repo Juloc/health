@@ -80,3 +80,14 @@ from (select id from users order by created_at limit 1) as u,
           (75, 'swim', 40, 1500, null), (100, 'walk', 60, 4300, null), (190, 'other', 25, null, null)) as t(hours, type, minutes, distance_m, note);
 insert into goals (user_id, kind, direction, target)
 select id, 'workout', 'at_least', 150 from users order by created_at limit 1;
+
+-- Medicines of the first person: two times a day, one on some weekdays with a long name that wraps on a phone, a paused one; one intake of today taken, one skipped. Made-up names.
+insert into medicines (id, user_id, name, dose, weekdays, times, active, position)
+select m.id::uuid, u.id, m.name, m.dose, m.weekdays, m.times::smallint[], m.active, m.position
+from (select id from users order by created_at limit 1) as u, (values
+  ('00000000-0000-7000-8000-0000000000b1', 'Example tablet', '1 tablet', 127, '{480,1200}', true, 1),
+  ('00000000-0000-7000-8000-0000000000b2', 'Made-up drops with a name long enough to need a second line on a phone', '10 drops', 127, '{480}', true, 2),
+  ('00000000-0000-7000-8000-0000000000b3', 'Old example', '', 21, '{720}', false, 3)
+) as m(id, name, dose, weekdays, times, active, position);
+insert into intakes (medicine_id, user_id, day, slot, state, at)
+select m.id, m.user_id, current_date, 480, case when m.position = 1 then 'taken' else 'skipped' end, now() from medicines m where m.position <= 2;
