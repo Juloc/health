@@ -6,7 +6,7 @@ using Health.Goals;
 namespace Health.Entries;
 
 /// <summary>
-/// The page of one kind (Verlauf points here for the weight): a choice of the kind (it keeps the span), a card with the kind's tile, name, unit, goal and, but for steps and water, which way the values go (only the direction, never good or bad), the choice of the span, three numbers (the latest, the change in the span, the average; for steps and water today, the average day and the highest day),
+/// The page of one kind (Verlauf points here for the weight): a card with the kind's tile, name (beside it the menu of the other kinds, which keeps the span), unit, goal and, but for steps and water, which way the values go (only the direction, never good or bad), the choice of the span, three numbers (the latest, the change in the span, the average; for steps and water today, the average day and the highest day),
 /// the chart of one value per day and beside it (on a phone under it) the entries by day, endless by cursor. A whole row opens the entry. The person's own rows only (<see cref="ReadTrend"/> and <see cref="ListEntries"/> name the owner, DATA-03). A kind that is not in the
 /// catalogue is 404. The title is the name of the kind, never a value, and no value is part of an address.
 /// </summary>
@@ -48,18 +48,16 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
 
         // a kind counted per day says nothing with a change from the first day to the last: it shows today, the average day and the highest one, and no direction
         IComponent[] badge = !kind.PerDay && _trend.Change is { } change ? [TrendBadge(kind, change)] : [];
-        var head = new RowList(new ListRow(Readings.Tile(kind), new T(kind.NameKey), new Under(kind, _trend.Goal), badge));
+        // the other kinds, to go to with the same span: each is a post, because the chosen kind is remembered for "Verlauf" (a write takes the token, SEC-04); a menu of the browser's own, so it works without script
+        var others = new Menu("kind.choose", [.. Kinds.All.Where(k => k.Key != kind.Key).Select(k => MenuItem.Post(k.NameKey, "/history", k.Icon, false, ("kind", k.Key), ("span", _trend.Span)))]) { IconName = Ic.Down };
+        var head = new RowList(new ListRow(Readings.Tile(kind), new T(kind.NameKey), new Under(kind, _trend.Goal), [.. badge, others]));
         var chooser = new SpanChooser(path, _span) { Spans = ReadTrend.Offered };
         var card = _trend.Points.Count == 0 ? new Card(null, head, chooser) : new Card(null, head, chooser, new NumberTrio(Numbers(kind)));
-        var select = new Form("/history",
-            new FormSelect("kind", "entry.field.kind", Form, [.. Kinds.All.Select(k => new Choice(k.Key, k.NameKey))], kind.Key) { Dropdown = true, LabelInside = true },
-            new HiddenField("span", _trend.Span),
-            new Button("kind.show", ButtonKind.Neutral)) { Layout = "cluster" };
         IComponent days = _entries.Items.Count == 0
             ? new Card(null, new EmptyState(Ic.Activity, "kind.empty", "kind.empty_text"))
             : KindDays.List(kind, _entries, _today, _canWrite, _trend.Span, _older);
         // on a wide screen the course stands at the left and the entries at the right; on a phone one under the other
-        page.Add(new MainSide([select, card, Course(kind)], [days]));
+        page.Add(new MainSide([card, Course(kind)], [days]));
     }
 
     private TrioItem[] Numbers(Kind kind) => kind.PerDay

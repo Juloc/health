@@ -95,4 +95,4 @@ aitool.remove_goal.text = Entfernt dein Ziel für eine Art. Deine Werte bleiben.
 trend.today = heute
 trend.average_day = Schnitt pro Tag
 trend.highest = höchster Tag
-kind.show = Anzeigen
+kind.choose = Andere Art wählen

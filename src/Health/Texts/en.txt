@@ -95,4 +95,4 @@ aitool.remove_goal.text = Removes your goal for a kind. Your values stay.
 trend.today = today
 trend.average_day = average a day
 trend.highest = highest day
-kind.show = Show
+kind.choose = Choose another kind
