@@ -49,12 +49,12 @@ public sealed class RoutinePage(ReadRoutine read, ReadRoutineDays days, Zones zo
         foreach (var d in _done) weeks[ISOWeek.GetWeekOfYear(d.ToDateTime(default)) - 1]++;
 
         var thisWeek = _done.Count(d => d >= monday && d <= monday.AddDays(6));
-        var days = new El(Tag.P, new RoutineText(_routine.Days, _routine.PerWeek, _routine.Active)).Class("muted");
+        var days = new QuietLine(Ic.Clock, new RoutineText(_routine.Days, _routine.PerWeek, _routine.Active));
         var week = _routine.PerWeek is null
             ? new Card("routine.week", days, strip)
-            : new Card("routine.week", days, strip, new El(Tag.P, new RoutineText(_routine.Days, _routine.PerWeek, done: thisWeek)).Class("muted"));
+            : new Card("routine.week", days, strip, new QuietLine(Ic.Info, new RoutineText(_routine.Days, _routine.PerWeek, done: thisWeek)));
         var grid = new Card("routine.year", new YearGrid("routine.year", year, weeks) { CurrentWeek = ISOWeek.GetWeekOfYear(_today.ToDateTime(default)) },
-            new El(Tag.P, new Count(_done.Count)).Class("muted"));
+            new QuietLine(Ic.Info, new Count(_done.Count)));
         // side by side on a wide screen, one under the other on a phone
         page.Add(new PanelRow((2, week), (3, grid)));
     }

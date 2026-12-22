@@ -15,11 +15,11 @@ internal static class RoutineCard
     {
         if (routines.Count == 0)
             return new Card("routine.title", canWrite
-                ? [new El(Tag.P, new T("routine.none")).Class("muted"), new LinkButton("/routines/new", "routine.add", ButtonKind.Quiet) { IconName = Ic.Plus, Dialog = true }]
-                : [new El(Tag.P, new T("routine.none")).Class("muted")]);
+                ? [new QuietLine(Ic.Info, new T("routine.none")), new LinkButton("/routines/new", "routine.add", ButtonKind.Quiet) { IconName = Ic.Plus, Dialog = true }]
+                : [new QuietLine(Ic.Info, new T("routine.none"))]);
         var due = routines.Where(r => r.DueToday).ToList();
         IComponent body = due.Count == 0
-            ? new El(Tag.P, new T("routine.nothing_due")).Class("muted")
+            ? new QuietLine(Ic.Info, new T("routine.nothing_due"))
             : new El(Tag.Div, [.. due.Select(r => Row(r, today, canWrite))]).Class("stack");
         return new Card("routine.title", body) { Action = new LinkButton("/routines", "routine.all", ButtonKind.Quiet) };
     }
