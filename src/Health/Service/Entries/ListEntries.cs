@@ -30,7 +30,7 @@ public sealed class ListEntries : Service<EntryQuery, Page<EntryRow>>
     {
         var limit = Math.Clamp(c.In.Limit, 1, PageRequest.MaxLimit);       // a limit is never trusted (LIST-01)
         var first = !TryAfter(c.In.After, out var at, out var id);
-        var rows = await c.Sql.QueryAsync($"select {EntryColumns.List} from entries where user_id = $1 and kind = $2 and deleted_at is null and ($3::boolean or (at, id) < ($4::timestamptz, $5::uuid)) and ($7::date is null or day >= $7::date) and ($8::date is null or day <= $8::date) order by at desc, id desc limit $6",
+        var rows = await c.Sql.QueryAsync($"select {EntryColumns.List} from entries e where user_id = $1 and kind = $2 and deleted_at is null and {DayRule.Counts("e")} and ($3::boolean or (at, id) < ($4::timestamptz, $5::uuid)) and ($7::date is null or day >= $7::date) and ($8::date is null or day <= $8::date) order by at desc, id desc limit $6",
             EntryColumns.Row, c.Ct, c.UserId, c.In.Kind, first, at, id, limit + 1, Day(c.In.From), Day(c.In.To));
         return Page<EntryRow>.From(rows, limit, r => Cursor.Encode(r.At.UtcTicks.ToString(CultureInfo.InvariantCulture), r.Id.ToString("N")));
     }

@@ -71,7 +71,7 @@ public sealed class ReadTrend(Zones zones, TimeProvider? clock = null) : Service
               select day,
                 case when $5::boolean then sum(value) else (array_agg(value order by at desc, id desc))[1] end as v,
                 (array_agg(value2 order by at desc, id desc))[1] as v2
-              from entries where user_id = $1 and kind = $2 and deleted_at is null and ($3::date is null or day >= $3::date) and day <= $4::date
+              from entries e where user_id = $1 and kind = $2 and deleted_at is null and {DayRule.Counts("e")} and ($3::date is null or day >= $3::date) and day <= $4::date
               group by day),
             whole as (
               select case when max(day) - min(day) < {DaysAsDays} then 'day' when max(day) - min(day) < {DaysAsDays * 7} then 'week' else 'month' end as step,

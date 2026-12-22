@@ -23,9 +23,9 @@ public sealed class ListGoals(Zones zones, TimeProvider? clock = null) : Service
 
     protected override async ValueTask<Result<IReadOnlyList<GoalToday>>> Run(Call<None> c)
     {
-        var rows = await c.Sql.QueryAsync("""
+        var rows = await c.Sql.QueryAsync($"""
             select g.kind, g.direction, g.target, g.target2,
-              coalesce((select sum(e.value) from entries e where e.user_id = $1 and e.kind = g.kind and e.day = $2::date and e.deleted_at is null), 0)
+              coalesce((select sum(e.value) from entries e where e.user_id = $1 and e.kind = g.kind and e.day = $2::date and e.deleted_at is null and {DayRule.Counts("e")}), 0)
             from goals g where g.user_id = $1
             """, static r => (Goal: GoalColumns.Row(r), Sum: r.GetDecimal(4)), c.Ct, c.UserId, Days.Today(zones.For(c.Caller), clock));
         var result = new List<GoalToday>();

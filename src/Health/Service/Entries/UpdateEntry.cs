@@ -30,7 +30,7 @@ public sealed class UpdateEntry(Zones zones) : Service<EntryChange, None>
         var merged = new EntryInput(old.Kind, c.In.Value ?? Plain(old.Value), c.In.Value2 ?? (old.Value2 is { } second ? Plain(second) : null), c.In.Date ?? date, c.In.Time ?? time, c.In.Note ?? old.Note);
         var e = merged.Clean(zones.For(c.Caller).Id);
         if (e.Check.Error is { } problem) return problem;
-        await c.Tx.ExecAsync("update entries set at = $3, day = $4, value = $5, value2 = $6, note = $7, updated_at = now(), updated_by = $2 where id = $1 and user_id = $2 and deleted_at is null",
+        await c.Tx.ExecAsync("update entries set at = $3, day = $4, value = $5, value2 = $6, note = $7, edited = edited or external_key is not null, updated_at = now(), updated_by = $2 where id = $1 and user_id = $2 and deleted_at is null",
             c.Ct, c.In.Id, c.UserId, e.At, e.Day, e.Value, e.Value2, e.Note.Length == 0 ? null : e.Note);
         return new None();
     }

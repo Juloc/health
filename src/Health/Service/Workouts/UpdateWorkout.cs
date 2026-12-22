@@ -33,7 +33,7 @@ public sealed class UpdateWorkout(Zones zones) : Service<WorkoutChange, None>
         var w = new WorkoutInput(c.In.Type ?? old.Type, c.In.Minutes ?? old.Minutes.ToString(CultureInfo.InvariantCulture), c.In.Km ?? Km(old.Distance),
             c.In.Date ?? date, c.In.Time ?? time, c.In.Note ?? old.Note).Clean(zone);
         if (w.Check.Error is { } problem) return problem;
-        await c.Tx.ExecAsync("update workouts set type = $3, started_at = $4, day = $5, minutes = $6, distance_m = $7, note = $8, version = version + 1, updated_at = now(), updated_by = $2 where id = $1 and user_id = $2 and deleted_at is null",
+        await c.Tx.ExecAsync("update workouts set type = $3, started_at = $4, day = $5, minutes = $6, distance_m = $7, note = $8, edited = edited or external_key is not null, version = version + 1, updated_at = now(), updated_by = $2 where id = $1 and user_id = $2 and deleted_at is null",
             c.Ct, c.In.Id, c.UserId, w.Type, w.At, w.Day, w.Minutes, w.Distance, w.Note.Length == 0 ? null : w.Note);
         return new None();
     }

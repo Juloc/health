@@ -23,7 +23,7 @@ public sealed class ReadToday(Zones zones, TimeProvider? clock = null) : Service
         var rows = await c.Sql.QueryAsync($"""
             select e.id, e.kind, e.at, e.day, e.value, e.value2, e.source, e.note, e.created_at, e.updated_at, e.created_by, e.updated_by
             from unnest($2::text[]) with ordinality as k(kind, ord)
-            cross join lateral (select {EntryColumns.List} from entries where user_id = $1 and kind = k.kind and deleted_at is null order by at desc limit {SparkValues}) e
+            cross join lateral (select {EntryColumns.List} from entries c where c.user_id = $1 and c.kind = k.kind and c.deleted_at is null and {DayRule.Counts("c")} order by c.at desc limit {SparkValues}) e
             order by k.ord, e.at desc
             """, EntryColumns.Row, c.Ct, c.UserId, Kinds.Keys.ToArray());
         var values = new List<KindToday>();
