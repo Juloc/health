@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
+using Base.Web.Settings;
 using Health.Entries;
 
 namespace Health;
@@ -29,10 +31,15 @@ public static class HealthHost
         Places =
         [
             new("/", "nav.today", "activity", Perms.Read),
-            new("/kind/weight", "nav.history", "list", Perms.Read),
+            new("/history", "nav.history", "list", Perms.Read, Also: ["/kind"]),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         // the one table of SEC-03. The administrator holds every permission for the person they are, and the services name the owner of every row, so no role reads the rows of another person (docs/PLAN.md, "Privacy")
+        // the person's own settings of this app (OPS-03): the kind chosen last on Verlauf
+        Settings =
+        [
+            new(HistoryPage.Setting, SettingScope.Person, v => v.ValueKind == JsonValueKind.String && Kinds.Find(v.GetString()) is { } kind ? JsonSerializer.Serialize(kind.Key) : null),
+        ],
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),

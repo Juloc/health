@@ -6,8 +6,8 @@ using Health.Goals;
 namespace Health.Entries;
 
 /// <summary>
-/// The page of one kind (Verlauf points here for the weight): a card with the kind's tile, name, goal in words and which way the values go (only the direction, never good or bad), the choice of the span, three numbers (the latest, the change in the span, the average),
-/// the chart of one value per day and under it the entries by day, endless by cursor. A whole row opens the entry. The person's own rows only (<see cref="ReadTrend"/> and <see cref="ListEntries"/> name the owner, DATA-03). A kind that is not in the
+/// The page of one kind (Verlauf points here for the weight): a choice of the kind (it keeps the span), a card with the kind's tile, name, unit, goal and, but for steps and water, which way the values go (only the direction, never good or bad), the choice of the span, three numbers (the latest, the change in the span, the average; for steps and water today, the average day and the highest day),
+/// the chart of one value per day and beside it (on a phone under it) the entries by day, endless by cursor. A whole row opens the entry. The person's own rows only (<see cref="ReadTrend"/> and <see cref="ListEntries"/> name the owner, DATA-03). A kind that is not in the
 /// catalogue is 404. The title is the name of the kind, never a value, and no value is part of an address.
 /// </summary>
 [Page("/kind/{kind}", Perms.Read)]
@@ -15,7 +15,7 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
 {
     private Kind? _kind;
     private Page<EntryRow> _entries = new([], null);
-    private Trend _trend = new("", "", "30d", "day", [], null, null, null, null, null, null, null);
+    private Trend _trend = new("", "", "30d", "day", [], null, null, null, null, null, null, null, null, null);
     private BackSpan _span = BackSpan.Month;
     private DateOnly _today;
     private bool _canWrite, _older;
@@ -40,28 +40,51 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
     {
         var kind = _kind!;
         var path = "/kind/" + kind.Key;
-        page.Title(kind.NameKey).Back("/").Layout("narrow stack");
+        page.Title(kind.NameKey).Back("/");
         if (_canWrite)
             page.Add(new ActionBar(null, null,
                 new LinkButton("/entries/new?kind=" + kind.Key + "&return=" + Uri.EscapeDataString(path), "entry.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true },
                 new LinkButton(path + "/goal", "goal.title", ButtonKind.Quiet) { IconName = Ic.Star, Dialog = true }) { Pill = true });
 
-        IComponent[] badge = _trend.Change is { } change ? [TrendBadge(kind, change)] : [];
-        var head = new RowList(new ListRow(Readings.Tile(kind), new T(kind.NameKey), _trend.Goal is { } goal ? new GoalText.Line(kind, goal) : new T("goal.none"), badge));
+        // a kind counted per day says nothing with a change from the first day to the last: it shows today, the average day and the highest one, and no direction
+        IComponent[] badge = !kind.PerDay && _trend.Change is { } change ? [TrendBadge(kind, change)] : [];
+        var head = new RowList(new ListRow(Readings.Tile(kind), new T(kind.NameKey), new Under(kind, _trend.Goal), badge));
         var chooser = new SpanChooser(path, _span) { Spans = ReadTrend.Offered };
-        if (_trend.Points.Count == 0)
-            page.Add(new Card(null, head, chooser));
-        else
-            page.Add(new Card(null, head, chooser, new NumberTrio(
-                new TrioItem(new Amount(kind, _trend.Latest, _trend.Latest2), new T("trend.latest")),
-                new TrioItem(new Amount(kind, _trend.Change, _trend.Change2, signed: true), new T("trend.change." + _trend.Span)),
-                new TrioItem(new Amount(kind, _trend.Average, _trend.Average2), new T("trend.average")))));
-        page.Add(Course(kind));
+        var card = _trend.Points.Count == 0 ? new Card(null, head, chooser) : new Card(null, head, chooser, new NumberTrio(Numbers(kind)));
+        var select = new Form("/history",
+            new FormSelect("kind", "entry.field.kind", Form, [.. Kinds.All.Select(k => new Choice(k.Key, k.NameKey))], kind.Key) { Dropdown = true, LabelInside = true },
+            new HiddenField("span", _trend.Span),
+            new Button("kind.show", ButtonKind.Neutral)) { Layout = "cluster" };
+        IComponent days = _entries.Items.Count == 0
+            ? new Card(null, new EmptyState(Ic.Activity, "kind.empty", "kind.empty_text"))
+            : KindDays.List(kind, _entries, _today, _canWrite, _trend.Span, _older);
+        // on a wide screen the course stands at the left and the entries at the right; on a phone one under the other
+        page.Add(new MainSide([select, card, Course(kind)], [days]));
+    }
 
-        if (_entries.Items.Count == 0)
-            page.Add(new Card(null, new EmptyState(Ic.Activity, "kind.empty", "kind.empty_text")));
-        else
-            page.Add(KindDays.List(kind, _entries, _today, _canWrite, _trend.Span, _older));
+    private TrioItem[] Numbers(Kind kind) => kind.PerDay
+        ?
+        [
+            new(new Amount(kind, _trend.Today, null), new T("trend.today")),
+            new(new Amount(kind, _trend.Average, null), new T("trend.average_day")),
+            new(new Amount(kind, _trend.Highest, null), new T("trend.highest")),
+        ]
+        :
+        [
+            new(new Amount(kind, _trend.Latest, _trend.Latest2), new T("trend.latest")),
+            new(new Amount(kind, _trend.Change, _trend.Change2, signed: true), new T("trend.change." + _trend.Span)),
+            new(new Amount(kind, _trend.Average, _trend.Average2), new T("trend.average")),
+        ];
+
+    /// <summary>The line under the name: the unit, written here once for the three numbers, and the goal.</summary>
+    private sealed class Under(Kind kind, Goal? goal) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.T(kind.UnitKey);
+            h.Text(" · ");
+            if (goal is null) h.T("goal.none"); else new GoalText.Line(kind, goal).Write(ref h);
+        }
     }
 
     private static Badge TrendBadge(Kind kind, decimal change)
@@ -89,7 +112,7 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
         };
     }
 
-    /// <summary>A number of the trio with its unit: <c>81,2 kg</c>, <c>121/79 mmHg</c>; with <paramref name="signed"/> a change with its sign (<c>−1,7 kg</c>).</summary>
+    /// <summary>A number of the trio, without its unit (it stands under the name): <c>81,2</c>, <c>121/79</c>; with <paramref name="signed"/> a change with its sign (<c>−1,7</c>).</summary>
     private sealed class Amount(Kind kind, decimal? value, decimal? value2, bool signed = false) : IComponent
     {
         public void Write(ref Html h)
@@ -97,7 +120,6 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
             if (value is not { } first) { h.Text("–"); return; }
             One(ref h, first);
             if (value2 is { } second) { h.Text("/"); One(ref h, second); }
-            Readings.Unit(ref h, kind);
         }
 
         private void One(ref Html h, decimal number)

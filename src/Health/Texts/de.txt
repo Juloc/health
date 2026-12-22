@@ -92,3 +92,7 @@ aitool.set_goal.title = Ziel setzen
 aitool.set_goal.text = Setzt oder ändert dein Ziel für eine Art.
 aitool.remove_goal.title = Ziel entfernen
 aitool.remove_goal.text = Entfernt dein Ziel für eine Art. Deine Werte bleiben.
+trend.today = heute
+trend.average_day = Schnitt pro Tag
+trend.highest = höchster Tag
+kind.show = Anzeigen

@@ -7,7 +7,7 @@ Gesundheit is your own health record, kept on your own server: body values, trai
 - **Write a value down.** Pick the kind, type the value, and the day and time are filled in for now. Blood pressure takes both numbers; sleep can be typed as 7:10.
 - **Change or delete a value.** Open a value from the list of its kind to change it. Delete moves it to the bin for 30 days; "Undo" in the message that follows brings it back.
 - **See today at a glance.** "Heute" lists the latest value of each kind, one line each, with a small line of the last seven, and leads to the page of that kind.
-- **See the course.** The page of a kind draws your values over 7, 30 or 90 days, a year or all, with the latest value, the change and the average, and says whether they rise, fall or stay. It judges nothing. Under the chart stand your entries by day.
+- **See the course.** The page of a kind draws your values over 7, 30 or 90 days, a year or all, with the latest value, the change and the average, and says whether they rise, fall or stay (steps and water: today, the average day and the highest day). It judges nothing. "Verlauf" opens the kind you chose last, and you choose another one at the top. Under the chart stand your entries by day.
 - **Set your own goals.** For any kind: at least, at most or around a number (steps and water per day). The page of the kind says the goal in words; with a goal for steps or water, "Heute" shows a ring for today.
 - **Let your AI help.** An AI you connect (Settings, Access tokens) can record, list, sum up, change and delete your values and set your goals like you can; writing and deleting ask you first unless you free them.
 - **Keep it private.** Every value belongs to the person who wrote it.

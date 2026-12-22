@@ -50,7 +50,8 @@ public sealed class HeutePage(ReadToday read, ListGoals goals) : Page
         else
         {
             // on a wide screen the goals stand at the left and the values at the right; on a phone the goals come first
-            page.Add(new Card("today.goals", new NumberTrio([.. _goals.Select(Goal)])));
+            // the card of the goals is only as high as its content: the column around it takes the height of the row
+            page.Add(new El(Tag.Div, new Card("today.goals", new NumberTrio([.. _goals.Select(Goal)]))).Class("stack"));
             page.Add(new El(Tag.Div, values, quiet).Class("stack"));
         }
         // "+ Eintrag" is the page's one action: the top bar on a phone, the dock at the bottom of a wide screen; no second button under the text

@@ -108,9 +108,13 @@ public class TrendTests
         Assert.Equal("day", steps7.Step);
         Assert.Equal([(new DateOnly(2026, 3, 28), 100m), (new DateOnly(2026, 3, 29), 900m)], steps7.Points.Select(p => (p.Day, p.Value)));
         Assert.Equal((900m, 800m, 500m), (steps7.Latest, steps7.Change, steps7.Average));
+        Assert.Equal((900m, 900m), (steps7.Today, steps7.Highest));          // today is the 29th in Berlin
+        var later = await Course(kit, owner, "steps", "7d", new At("2026-03-30T10:00:00Z"));
+        Assert.Equal((0m, 900m), (later.Today, later.Highest));               // nothing yet today
         var weight7 = await Course(kit, owner, "weight", "7d", clock);
         Assert.Equal([80m, 82m], weight7.Points.Select(p => p.Value));          // the last of the day, not the first and not the sum
         Assert.Equal(2m, weight7.Change);
+        Assert.Null(weight7.Highest);
 
         Assert.True((await RunAsync(kit, owner, Svc<SetGoal>(kit), new GoalInput("steps", "at_least", "8000"))).Ok);
         var goals = await RunAsync(kit, owner, new ListGoals(Svc<Zones>(kit), clock), default(None));
@@ -160,6 +164,23 @@ public class TrendTests
         }
         Assert.NotEmpty(log.All);
         foreach (var secret in new[] { Value, "87,3", Aim, "77,7", "7777", "note-of-the-owner" }) Assert.DoesNotContain(log.All, line => line.Contains(secret));
+    }
+
+    [Fact]
+    public async Task Verlauf_opens_the_kind_the_person_chose_last_and_keeps_the_span()
+    {
+        await using var kit = await AppKit.StartAsync();
+        var owner = await AddAsync(kit, "Owner");
+        var other = await AddAsync(kit, "Other");
+
+        async Task<string> Leads(Person person) => (await kit.Client.SendAsync(kit.Get("/history", person.Session), Ct)).Headers.Location!.ToString();
+
+        Assert.Equal("/kind/weight", await Leads(owner));
+        var chosen = await kit.Client.SendAsync(Post("/history", owner, ("kind", "bp"), ("span", "90d")), Ct);
+        Assert.Equal("/kind/bp?span=90d", chosen.Headers.Location?.ToString());
+        Assert.Equal("/kind/bp", await Leads(owner));
+        Assert.Equal("/kind/weight", await Leads(other));
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(Post("/history", owner, ("kind", "nothing")), Ct)).StatusCode);
     }
 
     private sealed class Lines : ILoggerProvider, ILogger

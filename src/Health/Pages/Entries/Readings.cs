@@ -27,15 +27,15 @@ internal static class Readings
     /// <summary>A stored number as the form takes it back: a point, no trailing zeros (<c>78.4</c>); the field accepts it in every language.</summary>
     public static string Plain(decimal v) => v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>The value with its unit after a blank that never breaks (<c>81,2 kg</c>): the right side of a row.</summary>
+    /// <summary>The value big, the unit small under it (HeutePage.css): the right end of a row, narrow enough to stay there on a phone for every kind.</summary>
     public sealed class Value(Kind kind, EntryRow e) : IComponent
     {
         public void Write(ref Html h)
         {
-            h.Open(Tag.Strong);
-            Number(ref h, kind, e.Value, e.Value2);
-            Unit(ref h, kind);
-            h.Close(Tag.Strong);
+            h.Open(Tag.Span); h.Class("hv"u8);
+            h.Open(Tag.Strong); Number(ref h, kind, e.Value, e.Value2); h.Close(Tag.Strong);
+            h.Open(Tag.Span); h.Class("hv-unit"u8); h.T(kind.UnitKey); h.Close(Tag.Span);
+            h.Close(Tag.Span);
         }
     }
 
