@@ -13,6 +13,9 @@ namespace Health.Entries;
 public sealed record Kind(string Key, decimal Min, decimal Max, int Decimals, string Icon, int Cat, string Unit, decimal? Min2 = null, decimal? Max2 = null, bool AsClock = false)
 {
     public bool HasTwo => Min2 is not null;
+
+    /// <summary>A kind that is counted over a day (steps, water): the value of a day is the sum of its entries; of every other kind it is the last one.</summary>
+    public bool PerDay => Key is Kinds.Steps or Kinds.Water;
     public string NameKey => "kind." + Key;
     public string UnitKey => "kind." + Key + ".unit";
 

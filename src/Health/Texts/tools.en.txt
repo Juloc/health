@@ -26,3 +26,6 @@ delete_entry = Moves one of the person's values to the bin; it can be restored f
 delete_entry.id = The id of the value, as list_entries gives it.
 restore_entry = Brings a value back from the bin.
 restore_entry.id = The id of the value that was deleted.
+read_trend = Sums up one kind over a span: one value per day (steps and water: the day's sum; a long span by week or month), and the latest, the change and the average.
+read_trend.kind = The id of the kind, as list_kinds gives it, for example weight.
+read_trend.span = 7d, 30d, 90d, 1y or all. Leave it out for 30 days.
