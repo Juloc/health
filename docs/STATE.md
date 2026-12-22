@@ -6,4 +6,4 @@
 - **Decided by the owner (2026-12-13, through the coordinator):** build now; health keeps the meal log and cook writes "eaten" on the person's press; shared PostgreSQL by default, switchable to an own database, as in every app.
 - **Open for the owner:** making the repository public (then the full test runs on GitHub).
 - **Checked 2026-12-13 23:20:** `base/tools/check.sh` green (build, tests, budgets, walkthrough); Heute and the new-entry page looked at, 375 px light and 1440 px dark.
-- **Next step:** the kind as round tiles with icons in the dialog (needs a base part for seven choices); the unit inside the value field; better icons for pulse, steps, water and mood; then Verlauf per kind with chart. Base dev.67 is the copy here; Gesundheit is public now, so the nightly lift can run.
+- **Next step:** the kind as round tiles with icons in the dialog (needs a base part for seven choices); the unit inside the value field; better icons for pulse, steps, water and mood; then Verlauf per kind with chart. Base dev.68 is the copy here; Gesundheit is public now, so the nightly lift can run. Not looked at yet: the changed pages at 375 px and wide, and the walkthrough.
