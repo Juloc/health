@@ -2,6 +2,7 @@ using System.Text.Json;
 using Base.Core;
 using Base.Service;
 using Health.Entries;
+using Health.Sealing;
 
 namespace Health.Import;
 
@@ -14,7 +15,7 @@ public sealed record TakeRequest(Guid Id, IReadOnlyList<string>? Kinds = null);
 /// taken per kind. Every statement names the owner (DATA-03).
 /// </summary>
 [NoTool("the person says what of their file is taken, on the page that shows it")]
-public sealed class TakeImport(TimeProvider? clock = null) : Service<TakeRequest, IReadOnlyDictionary<string, int>>
+public sealed class TakeImport(RowSeal seal, TimeProvider? clock = null) : Service<TakeRequest, IReadOnlyDictionary<string, int>>
 {
     public override ServiceInfo Info => new(Op.Write, Perms.Write);
 
@@ -27,8 +28,11 @@ public sealed class TakeImport(TimeProvider? clock = null) : Service<TakeRequest
         var open = await c.Tx.QueryAsync("select id from imports where id = $1 and user_id = $2 and state = 'ready' for update", static r => r.GetGuid(0), c.Ct, id, c.UserId);
         if (open.Count != 1) return Error.NotFound();
 
-        var items = await c.Tx.QueryAsync($"select {Staging.ItemColumns} from import_items where import_id = $1 and user_id = $2", Staging.Row, c.Ct, id, c.UserId);
-        var matches = await Matching.OfAsync(c.Tx, c.UserId, [.. items.Where(i => chosen is null || chosen.Contains(i.Kind))], c.Ct);
+        var staged = await c.Tx.QueryAsync($"select {Staging.ItemColumns} from import_items where import_id = $1 and user_id = $2", Staging.Row(seal, c.UserId, id), c.Ct, id, c.UserId);
+        // an item that cannot be opened is not taken; it goes with the run
+        var items = staged.OfType<Item>().ToList();
+        seal.Report(staged.Count - items.Count);
+        var matches = await Matching.OfAsync(c.Tx, seal, c.UserId, [.. items.Where(i => chosen is null || chosen.Contains(i.Kind))], c.Ct);
         var taken = matches.Where(m => !m.There).ToList();
 
         foreach (var training in new[] { false, true })
@@ -38,30 +42,30 @@ public sealed class TakeImport(TimeProvider? clock = null) : Service<TakeRequest
             var added = mine.Where(m => m.Back is null).ToList();
             if (back.Count > 0)
             {
-                var (table, set) = training ? ("workouts", "started_at = t.at, day = t.day, minutes = t.value::int, distance_m = t.distance") : ("entries", "at = t.at, day = t.day, value = t.value, value2 = t.value2");
+                var (table, set) = training ? ("workouts", "started_at = t.at, day = t.day, minutes = null, distance_m = null") : ("entries", "at = t.at, day = t.day, value = null, value2 = null");
                 await c.Tx.ExecAsync($"""
-                    update {table} r set deleted_at = null, undone_at = null, import_id = $1, source_name = t.source, {set}, updated_at = now(), updated_by = $2
-                    from unnest($3::uuid[], $4::timestamptz[], $5::date[], $6::numeric[], $7::numeric[], $8::int[], $9::text[]) as t(id, at, day, value, value2, distance, source)
+                    update {table} r set deleted_at = null, undone_at = null, import_id = $1, source_name = null, sealed = t.sealed, {set}, updated_at = now(), updated_by = $2
+                    from unnest($3::uuid[], $4::timestamptz[], $5::date[], $6::text[]) as t(id, at, day, sealed)
                     where r.id = t.id and r.user_id = $2
                     """, c.Ct, id, c.UserId, back.Select(m => m.Back!.Value).ToArray(), back.Select(m => m.Item.At.ToUniversalTime()).ToArray(), back.Select(m => m.Item.Day).ToArray(),
-                    back.Select(m => m.Item.Value).ToArray(), back.Select(m => m.Item.Value2).ToArray(), back.Select(m => m.Item.Distance).ToArray(), back.Select(m => m.Item.Source).ToArray());
+                    back.Select(m => Sealed(c.UserId, m.Back!.Value, m.Item)).ToArray());
             }
             if (added.Count == 0) continue;
             var insert = training
                 ? """
-                  insert into workouts (id, user_id, type, started_at, day, minutes, distance_m, source, source_name, external_key, import_id, created_by, updated_by)
-                  select t.id, $2, t.type, t.at, t.day, t.value::int, t.distance, 'apple', t.source, t.key, $1, $2, $2
+                  insert into workouts (id, user_id, type, started_at, day, sealed, source, external_key, import_id, created_by, updated_by)
+                  select t.id, $2, t.type, t.at, t.day, t.sealed, 'apple', t.key, $1, $2, $2
                   """
                 : """
-                  insert into entries (id, user_id, kind, at, day, value, value2, source, source_name, external_key, import_id, created_by, updated_by)
-                  select t.id, $2, t.kind, t.at, t.day, t.value, t.value2, 'apple', t.source, t.key, $1, $2, $2
+                  insert into entries (id, user_id, kind, at, day, sealed, source, external_key, import_id, created_by, updated_by)
+                  select t.id, $2, t.kind, t.at, t.day, t.sealed, 'apple', t.key, $1, $2, $2
                   """;
+            var ids = added.Select(_ => Ids.New()).ToArray();
             await c.Tx.ExecAsync($"""
                 {insert}
-                from unnest($3::uuid[], $4::text[], $5::text[], $6::timestamptz[], $7::date[], $8::numeric[], $9::numeric[], $10::int[], $11::text[], $12::text[]) as t(id, kind, type, at, day, value, value2, distance, source, key)
-                """, c.Ct, id, c.UserId, added.Select(_ => Ids.New()).ToArray(), added.Select(m => m.Item.Kind).ToArray(), added.Select(m => m.Item.Type).ToArray(),
-                added.Select(m => m.Item.At.ToUniversalTime()).ToArray(), added.Select(m => m.Item.Day).ToArray(), added.Select(m => m.Item.Value).ToArray(), added.Select(m => m.Item.Value2).ToArray(),
-                added.Select(m => m.Item.Distance).ToArray(), added.Select(m => m.Item.Source).ToArray(), added.Select(m => m.Item.Key).ToArray());
+                from unnest($3::uuid[], $4::text[], $5::text[], $6::timestamptz[], $7::date[], $8::text[], $9::text[]) as t(id, kind, type, at, day, sealed, key)
+                """, c.Ct, id, c.UserId, ids, added.Select(m => m.Item.Kind).ToArray(), added.Select(m => m.Item.Type).ToArray(),
+                added.Select(m => m.Item.At.ToUniversalTime()).ToArray(), added.Select(m => m.Item.Day).ToArray(), added.Select((m, i) => Sealed(c.UserId, ids[i], m.Item)).ToArray(), added.Select(m => m.Item.Key).ToArray());
         }
 
         var counts = new SortedDictionary<string, int>(taken.GroupBy(m => m.Item.Kind).ToDictionary(g => g.Key, g => g.Count()), StringComparer.Ordinal);
@@ -71,4 +75,9 @@ public sealed class TakeImport(TimeProvider? clock = null) : Service<TakeRequest
             c.Ct, id, c.UserId, (clock ?? TimeProvider.System).GetUtcNow(), JsonSerializer.Serialize(counts), from, to);
         return counts;
     }
+
+    // the private part of the row an item becomes; a training's value is its minutes
+    private string Sealed(Guid person, Guid row, Item item) => item.Kind == Item.Workout
+        ? seal.Seal(Bindings.Workout(person, row), new WorkoutPart((int)Math.Round(item.Value, MidpointRounding.AwayFromZero), item.Distance, Source: item.Source))
+        : seal.Seal(Bindings.Entry(person, row), new EntryPart(item.Value, item.Value2, Source: item.Source));
 }

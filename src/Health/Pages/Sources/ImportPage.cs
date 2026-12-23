@@ -62,6 +62,7 @@ public sealed class ImportPage(ReadImport read, TakeImport take, CancelImport ca
                 return;
             case ImportStates.Ready:
                 var fresh = view.Kinds.Sum(k => k.New);
+                if (view.LeftOut > 0) page.Add(Readings.UnreadableNote);
                 page.Add(new ImportPreview(view, Form));
                 page.Add(new ActionBar(null, null,
                 [

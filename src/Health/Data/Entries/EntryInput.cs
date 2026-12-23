@@ -71,19 +71,41 @@ public sealed record EntryInput(string Kind, string Value, string? Value2 = null
     }
 }
 
-/// <summary>One stored entry.</summary>
-public sealed record EntryRow(Guid Id, string Kind, DateTimeOffset At, DateOnly Day, decimal Value, decimal? Value2, string Source, string Note, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid? CreatedBy, Guid? UpdatedBy)
+/// <summary>
+/// One stored entry. <see cref="Unreadable"/>: its sealed part cannot be opened; <see cref="Value"/> then is no value at all (0, never shown, never summed, and <c>value</c> is null in a tool's answer).
+/// </summary>
+public sealed record EntryRow(Guid Id, string Kind, DateTimeOffset At, DateOnly Day, [property: JsonIgnore] decimal Value, decimal? Value2, string Source, string Note, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid? CreatedBy, Guid? UpdatedBy)
 {
+    [JsonPropertyName("value")]
+    public decimal? Answered => Unreadable ? null : Value;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Unreadable { get; init; }
+
     /// <summary>The device or app a fetched value came from, where known. A name out of a file: not part of a tool's answer, the pages alone show it.</summary>
     [JsonIgnore]
     public string? SourceName { get; init; }
 }
 
-/// <summary>What Heute shows for one kind: the newest entry and the values of the last seven entries, oldest first, for the spark (blood pressure: the systolic).</summary>
-public sealed record KindToday(Kind Kind, EntryRow Latest, IReadOnlyList<double> Recent);
+/// <summary>What Heute shows for one kind: the newest entry and the values of the last seven entries, oldest first, for the spark (blood pressure: the systolic; one that cannot be opened is left out).</summary>
+public sealed record KindToday(Kind Kind, EntryRow Latest, IReadOnlyList<double> Recent)
+{
+    /// <summary>Values of the last seven that cannot be opened: <see cref="Recent"/> is without them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int LeftOut { get; init; }
+}
 
 /// <summary>Today's training (newest first), the minutes of this week and the weekly goal in minutes (null: none set).</summary>
-public sealed record TrainingToday(IReadOnlyList<Health.Workouts.Workout> Workouts, int WeekMinutes, int? GoalMinutes);
+public sealed record TrainingToday(IReadOnlyList<Health.Workouts.Workout> Workouts, int WeekMinutes, int? GoalMinutes)
+{
+    /// <summary>Trainings of the week that cannot be opened, so <see cref="WeekMinutes"/> is without them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int LeftOut { get; init; }
+
+    /// <summary>A goal is set and cannot be opened.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GoalUnreadable { get; init; }
+}
 
 /// <summary>
 /// What Heute and read_today answer: the latest value of each kind, today's training, the goals (with today's sum for those counted per day), the routines due today and the medicines with an intake today.

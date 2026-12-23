@@ -33,10 +33,11 @@ public sealed class MedicinesPage(ListMedications list, Zones zones, TimeProvide
         }
         // on a wide screen today stands at the left and the list at the right; on a phone one under the other
         var today = new Card("today.title", new SwapPart(TodayIntakes.Part, new TodayIntakes(_medicines, _day, _canWrite)));
-        var all = new Card("medicine.list", new RowList(_medicines.Select(m => (IComponent)new ListRow(new Lead("pill"), new Text(m.Name), new MedicineLine(m))
+        var all = new Card("medicine.list", new RowList(_medicines.Select(m => (IComponent)new ListRow(new Lead("pill"), m.Unreadable ? new T(Readings.Unreadable) : new Text(m.Name), new MedicineLine(m))
         {
             Href = _canWrite ? "/medikamente/" + m.Id.ToString("D") : null,
         }))) { Flush = true };
+        if (_medicines.Any(m => m.Unreadable)) page.Add(Readings.UnreadableNote);
         page.Add(new PanelRow((1, today), (1, all)));
     }
 }

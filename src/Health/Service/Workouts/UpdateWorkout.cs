@@ -2,6 +2,7 @@ using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Health.Entries;
+using Health.Sealing;
 
 namespace Health.Workouts;
 
@@ -19,22 +20,25 @@ public sealed record WorkoutChange(Guid Id, string? Type = null, string? Minutes
 /// It overwrites what was there and keeps no earlier state (the base's undo takes an id alone, which cannot hold the old values), so a tool call of it always asks.
 /// </summary>
 [Tool]
-public sealed class UpdateWorkout(Zones zones) : Service<WorkoutChange, None>
+public sealed class UpdateWorkout(Zones zones, RowSeal seal) : Service<WorkoutChange, None>
 {
     public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<WorkoutChange> c)
     {
-        var rows = await c.Tx.QueryAsync($"select {WorkoutColumns.List} from workouts where id = $1 and user_id = $2 and deleted_at is null for update", WorkoutColumns.Row, c.Ct, c.In.Id, c.UserId);
+        var rows = await c.Tx.QueryAsync($"select {WorkoutColumns.List} from workouts where id = $1 and user_id = $2 and deleted_at is null for update", WorkoutColumns.Row(seal, c.UserId), c.Ct, c.In.Id, c.UserId);
         if (rows.Count != 1) return Error.NotFound();
         var old = rows[0];
+        // what cannot be opened is never written over: with the right key it is still there
+        if (old.Unreadable) return Error.Conflict("value.unreadable", "This training cannot be read, so it is not changed.");
         var zone = zones.For(c.Caller).Id;
         var (date, time) = EntryInput.Local(old.At, zone);
         var w = new WorkoutInput(c.In.Type ?? old.Type, c.In.Minutes ?? old.Minutes.ToString(CultureInfo.InvariantCulture), c.In.Km ?? Km(old.Distance),
             c.In.Date ?? date, c.In.Time ?? time, c.In.Note ?? old.Note).Clean(zone);
         if (w.Check.Error is { } problem) return problem;
-        await c.Tx.ExecAsync("update workouts set type = $3, started_at = $4, day = $5, minutes = $6, distance_m = $7, note = $8, edited = edited or external_key is not null, version = version + 1, updated_at = now(), updated_by = $2 where id = $1 and user_id = $2 and deleted_at is null",
-            c.Ct, c.In.Id, c.UserId, w.Type, w.At, w.Day, w.Minutes, w.Distance, w.Note.Length == 0 ? null : w.Note);
+        var part = new WorkoutPart(w.Minutes, w.Distance, w.Note.Length == 0 ? null : w.Note, old.SourceName);
+        await c.Tx.ExecAsync("update workouts set type = $3, started_at = $4, day = $5, sealed = $6, minutes = null, distance_m = null, note = null, source_name = null, edited = edited or external_key is not null, version = version + 1, updated_at = now(), updated_by = $2 where id = $1 and user_id = $2 and deleted_at is null",
+            c.Ct, c.In.Id, c.UserId, w.Type, w.At, w.Day, seal.Seal(Bindings.Workout(c.UserId, c.In.Id), part));
         return new None();
     }
 

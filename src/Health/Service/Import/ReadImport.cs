@@ -2,6 +2,7 @@ using System.Text.Json;
 using Base.Core;
 using Base.Service;
 using Health.Entries;
+using Health.Sealing;
 
 namespace Health.Import;
 
@@ -13,7 +14,7 @@ public sealed record ImportQuery(Guid? Id = null);
 /// Every statement names the owner (DATA-03): another person's import is not found.
 /// </summary>
 [Tool]
-public sealed class ReadImport : Service<ImportQuery, ImportView>
+public sealed class ReadImport(RowSeal seal) : Service<ImportQuery, ImportView>
 {
     public override ServiceInfo Info => new(Op.Read, Perms.Read) { ForeignText = true };
 
@@ -29,17 +30,23 @@ public sealed class ReadImport : Service<ImportQuery, ImportView>
         var (view, counts) = rows[0];
         if (view.State == ImportStates.Ready)
         {
-            var items = await c.Sql.QueryAsync($"select {Staging.ItemColumns} from import_items where import_id = $1 and user_id = $2", Staging.Row, c.Ct, view.Id, c.UserId);
-            var matches = await Matching.OfAsync(c.Sql, c.UserId, items, c.Ct);
+            var staged = await c.Sql.QueryAsync($"select {Staging.ItemColumns} from import_items where import_id = $1 and user_id = $2", Staging.Row(seal, c.UserId, view.Id), c.Ct, view.Id, c.UserId);
+            var items = staged.OfType<Item>().ToList();
+            var matches = await Matching.OfAsync(c.Sql, seal, c.UserId, items, c.Ct);
             var kinds = Preview.KindsOf(matches);
             var from = kinds.Count > 0 ? kinds.Min(k => k.From) : null;
             var to = kinds.Count > 0 ? kinds.Max(k => k.To) : null;
             // the weight the person has, for the course beside the file's
-            var have = await c.Sql.QueryAsync("select day, value from entries e where user_id = $1 and kind = $2 and deleted_at is null and day >= $3::date and day <= $4::date",
-                static r => (r.GetFieldValue<DateOnly>(0), r.GetDecimal(1)), c.Ct, c.UserId, Health.Entries.Kinds.Weight, from, to);
+            var person = c.UserId;
+            var weights = await c.Sql.QueryAsync("select day, value, sealed, id from entries e where user_id = $1 and kind = $2 and deleted_at is null and day >= $3::date and day <= $4::date",
+                r => (Day: r.GetFieldValue<DateOnly>(0), Part: seal.Read(r, 2, Bindings.Entry(person, r.GetGuid(3)), static r => new EntryPart(r.GetDecimal(1)))),
+                c.Ct, c.UserId, Health.Entries.Kinds.Weight, from, to);
+            var have = weights.Where(w => w.Part is not null).Select(w => (w.Day, w.Part!.Value)).ToList();
+            var leftOut = staged.Count - items.Count + weights.Count - have.Count;
+            seal.Report(leftOut);
             return view with
             {
-                Kinds = kinds, From = from, To = to,
+                Kinds = kinds, From = from, To = to, LeftOut = leftOut,
                 Devices = [.. items.Select(i => i.Source).OfType<string>().Distinct().Order(StringComparer.Ordinal).Take(Preview.DevicesShown)],
                 Examples = Preview.Examples(matches), Weight = Preview.Weight(matches, have),
             };

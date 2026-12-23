@@ -22,15 +22,16 @@ internal sealed class TodayIntakes(IReadOnlyList<MedicationView> medicines, Date
             var taken = intake.State == IntakeState.Taken;
             var skipped = intake.State == IntakeState.Skipped;
             var line = string.Join(" · ", new[] { intake.Time, medicine.Dose, h.Plain("medicine.state." + intake.State) }.Where(p => p.Length > 0));
+            var name = medicine.Unreadable ? h.Plain(Health.Entries.Readings.Unreadable) : medicine.Name;
             var anchor = "intake-" + medicine.Id.ToString("N") + "-" + intake.Time.Replace(":", "", StringComparison.Ordinal);
             if (!canWrite)
             {
-                new El(Tag.P, new Text(medicine.Name + " · " + line)).Write(ref h);
+                new El(Tag.P, new Text(name + " · " + line)).Write(ref h);
                 continue;
             }
             (string, string)[] fields = [("day", day), ("time", intake.Time)];
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("between"u8);
-            new TickCell(medicine.Name, "/medikamente/" + id, $"/medikamente/{id}/taken", "medicine.tick")
+            new TickCell(name, "/medikamente/" + id, $"/medikamente/{id}/taken", "medicine.tick")
             {
                 Done = taken,
                 DoneAction = $"/medikamente/{id}/open",

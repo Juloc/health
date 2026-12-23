@@ -51,6 +51,7 @@ public sealed class TrainingPage(ListWorkouts list, Zones zones, TimeProvider? c
         var card = new Card(null, stepper, total);
 
         IComponent days = _list.Items.Count == 0 ? new Card(null, new EmptyState(Ic.Activity, "workout.empty", "workout.empty_text")) : List(here);
+        if (_list.LeftOut > 0 || _list.GoalUnreadable || _list.Items.Any(w => w.Unreadable)) page.Add(Readings.UnreadableNote);
         page.Add(new MainSide([card, Bars()], [days]));
     }
 
@@ -80,7 +81,10 @@ public sealed class TrainingPage(ListWorkouts list, Zones zones, TimeProvider? c
                 if (w.Distance is { } metres) { h.Text(" · "); WorkoutText.Distance(ref h, metres); }
                 if (w.Note.Length > 0) { h.Text(" · "); h.Text(w.Note); }
             },
-            Amount = static (ref Html h, Workout w) => WorkoutText.Minutes(ref h, w.Minutes),
+            Amount = static (ref Html h, Workout w) =>
+            {
+                if (w.Unreadable) h.T(Readings.Unreadable); else WorkoutText.Minutes(ref h, w.Minutes);
+            },
             Link = _canWrite ? (ref Html h, Workout w) =>
             {
                 h.Use("c/DialogHost.js");

@@ -12,6 +12,9 @@ public sealed record Medicine(Guid Id, string Name, string Dose, int[] Days, int
 
     public DateTimeOffset UpdatedAt { get; init; }
 
+    /// <summary>Name, dose and note cannot be opened; they are empty then. The times still count.</summary>
+    public bool Unreadable { get; init; }
+
     /// <summary>Whether it is due at all on this day: not paused, inside from and to, on this weekday.</summary>
     public bool DueOn(DateOnly day) => Active && PlannedOn(day);
 

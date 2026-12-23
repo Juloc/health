@@ -31,9 +31,17 @@ public static class WorkoutTypes
     public static WorkoutType? Find(string? key) => All.FirstOrDefault(t => t.Key == key);
 }
 
-/// <summary>One stored training. <see cref="Distance"/> is in metres, null when none was written.</summary>
-public sealed record Workout(Guid Id, string Type, DateTimeOffset At, DateOnly Day, int Minutes, int? Distance, string Note, int Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
+/// <summary>
+/// One stored training. <see cref="Distance"/> is in metres, null when none was written. <see cref="Unreadable"/>: its sealed part cannot be opened; <see cref="Minutes"/> then is no number at all (never shown or summed, null in a tool's answer).
+/// </summary>
+public sealed record Workout(Guid Id, string Type, DateTimeOffset At, DateOnly Day, [property: JsonIgnore] int Minutes, int? Distance, string Note, int Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
 {
+    [JsonPropertyName("minutes")]
+    public int? Answered => Unreadable ? null : Minutes;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Unreadable { get; init; }
+
     /// <summary>Where it came from: <c>hand</c>, <c>apple</c> or <c>google</c>.</summary>
     public string Source { get; init; } = "hand";
 

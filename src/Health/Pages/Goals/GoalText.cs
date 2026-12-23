@@ -14,7 +14,7 @@ internal static class GoalText
     /// <summary>"Goal: at most 80 kg", with "per day" for steps and water.</summary>
     public sealed class Line(Kind kind, Goal goal) : IComponent
     {
-        public void Write(ref Html h) => h.T("goal." + goal.Direction + (kind.PerDay ? ".day" : ""), ("value", Amount(h, kind, goal.Target, goal.Target2)));
+        public void Write(ref Html h) => h.T("goal." + goal.Direction + (kind.PerDay ? ".day" : ""), ("value", goal.Unreadable ? h.Plain(Readings.Unreadable) : Amount(h, kind, goal.Target, goal.Target2)));
     }
 
     /// <summary>Today's sum inside a ring that fills towards the goal; only "at least" turns to the colour of done when it is reached.</summary>
@@ -22,6 +22,7 @@ internal static class GoalText
     {
         public void Write(ref Html h)
         {
+            if (goal.Unreadable) { h.T(Readings.Unreadable); return; }
             var today = goal.Today ?? 0m;
             var scale = kind.Decimals == 0 ? 1m : 10m;       // the ring takes whole numbers: water counts in tenths
             var sum = Number(h, kind, today);
@@ -40,6 +41,7 @@ internal static class GoalText
         public void Write(ref Html h)
         {
             h.T(kind.NameKey);
+            if (goal.Unreadable) return;
             h.Text(" · ");
             h.T("goal.ring." + goal.Direction, ("value", Amount(h, kind, goal.Target, null)));
         }

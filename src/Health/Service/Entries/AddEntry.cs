@@ -1,5 +1,6 @@
 using Base.Core;
 using Base.Service;
+using Health.Sealing;
 
 namespace Health.Entries;
 
@@ -9,7 +10,7 @@ namespace Health.Entries;
 /// The tool's undo is <see cref="DeleteEntry"/> (it takes the id this answers with).
 /// </summary>
 [Tool(Main = true)]
-public sealed class AddEntry(Zones zones, TimeProvider? clock = null) : Service<EntryInput, Guid>
+public sealed class AddEntry(Zones zones, RowSeal seal, TimeProvider? clock = null) : Service<EntryInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteEntry) };
 
@@ -21,8 +22,9 @@ public sealed class AddEntry(Zones zones, TimeProvider? clock = null) : Service<
     {
         var e = c.In.Clean(zones.For(c.Caller).Id, Now);
         var id = Ids.New();
-        await c.Tx.ExecAsync("insert into entries (id, user_id, kind, at, day, value, value2, source, note, created_by, updated_by) values ($1, $2, $3, $4, $5, $6, $7, 'hand', $8, $2, $2)",
-            c.Ct, id, c.UserId, e.Kind, e.At, e.Day, e.Value, e.Value2, e.Note.Length == 0 ? null : e.Note);
+        var part = new EntryPart(e.Value, e.Value2, e.Note.Length == 0 ? null : e.Note);
+        await c.Tx.ExecAsync("insert into entries (id, user_id, kind, at, day, sealed, source, created_by, updated_by) values ($1, $2, $3, $4, $5, $6, 'hand', $2, $2)",
+            c.Ct, id, c.UserId, e.Kind, e.At, e.Day, seal.Seal(Bindings.Entry(c.UserId, id), part));
         return id;
     }
 }

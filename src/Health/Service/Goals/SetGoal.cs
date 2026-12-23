@@ -1,12 +1,13 @@
 using Base.Core;
 using Base.Service;
 using Health.Entries;
+using Health.Sealing;
 
 namespace Health.Goals;
 
 /// <summary>Sets the person's goal for a kind, or changes it: one goal per person and kind. The input checks itself first (FORM-02); the row is the person's own (DATA-03: the key holds the owner). A change overwrites the old target and keeps none, so a tool call of it always asks.</summary>
 [Tool]
-public sealed class SetGoal : Service<GoalInput, None>
+public sealed class SetGoal(RowSeal seal) : Service<GoalInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
 
@@ -16,9 +17,9 @@ public sealed class SetGoal : Service<GoalInput, None>
     {
         var goal = c.In.Clean().Goal;
         await c.Tx.ExecAsync("""
-            insert into goals (user_id, kind, direction, target, target2, created_by, updated_by) values ($1, $2, $3, $4, $5, $1, $1)
-            on conflict (user_id, kind) do update set direction = excluded.direction, target = excluded.target, target2 = excluded.target2, updated_at = now(), updated_by = $1
-            """, c.Ct, c.UserId, goal.Kind, goal.Direction, goal.Target, goal.Target2);
+            insert into goals (user_id, kind, direction, sealed, created_by, updated_by) values ($1, $2, $3, $4, $1, $1)
+            on conflict (user_id, kind) do update set direction = excluded.direction, sealed = excluded.sealed, target = null, target2 = null, updated_at = now(), updated_by = $1
+            """, c.Ct, c.UserId, goal.Kind, goal.Direction, seal.Seal(Bindings.Goal(c.UserId, goal.Kind), new GoalPart(goal.Target, goal.Target2)));
         return new None();
     }
 }

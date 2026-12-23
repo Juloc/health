@@ -241,11 +241,11 @@ public class ImportTests
         await Run(kit, owner, Svc<SetGoal>(kit), new GoalInput("steps", "at_least", "1000"));
 
         Assert.Equal([(D(5, 2), 4000m, (decimal?)null), (D(5, 3), 200m, null), (D(5, 3), 300m, null)], await Values(kit, owner, "steps"));
-        var today = (await Run(kit, owner, new ReadToday(Svc<Zones>(kit), clock), default(None))).Values.Single(v => v.Kind.Key == "steps");
+        var today = (await Run(kit, owner, new ReadToday(Svc<Zones>(kit), Svc<Health.Sealing.RowSeal>(kit), clock), default(None))).Values.Single(v => v.Kind.Key == "steps");
         Assert.Equal([4000d, 300d, 200d], today.Recent);
-        var trend = await Run(kit, owner, new ReadTrend(Svc<Zones>(kit), clock), new TrendQuery("steps", "7d"));
+        var trend = await Run(kit, owner, new ReadTrend(Svc<Zones>(kit), Svc<Health.Sealing.RowSeal>(kit), clock), new TrendQuery("steps", "7d"));
         Assert.Equal((500m, 4000m), (trend.Today, trend.Highest));
-        Assert.Equal(500m, Assert.Single(await Run(kit, owner, new ListGoals(Svc<Zones>(kit), clock), default(None))).Today);
+        Assert.Equal(500m, Assert.Single(await Run(kit, owner, new ListGoals(Svc<Zones>(kit), Svc<Health.Sealing.RowSeal>(kit), clock), default(None))).Today);
     }
 
     private sealed class Fixed(DateTimeOffset now) : TimeProvider
@@ -429,7 +429,7 @@ public class ImportTests
     }
 
     private static ImportRound Round(AppKit kit, ImportLimits limits, TimeProvider? clock = null, NpgsqlDataSource? db = null, ILogger<ImportRound>? log = null) =>
-        new(db ?? Svc<NpgsqlDataSource>(kit), Svc<ImportFiles>(kit), limits, clock ?? TimeProvider.System, log ?? NullLogger<ImportRound>.Instance);
+        new(db ?? Svc<NpgsqlDataSource>(kit), Svc<ImportFiles>(kit), limits, Svc<Health.Sealing.RowSeal>(kit), clock ?? TimeProvider.System, log ?? NullLogger<ImportRound>.Instance);
 
     private static async Task<(string State, string? Error)> ReadWith(AppKit kit, Person person, ImportRound round, byte[] file)
     {

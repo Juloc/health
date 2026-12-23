@@ -15,17 +15,17 @@ internal sealed class SourceTiles(IReadOnlyList<KindToday> values, IReadOnlyList
             var mine = values.FirstOrDefault(v => v.Kind.Key == kind.Key);
             boxes.Add(mine is null
                 ? new NumberBox(kind.Icon, "–", kind.NameKey, "/kind/" + kind.Key) { ShowIcon = true, Sub = h.Plain("sources.no_value") }
-                : new NumberBox(kind.Icon, SourceText.Value(h, kind.Key, mine.Latest.Value, mine.Latest.Value2), kind.NameKey, "/kind/" + kind.Key)
+                : new NumberBox(kind.Icon, mine.Latest.Unreadable ? h.Plain(Readings.Unreadable) : SourceText.Value(h, kind.Key, mine.Latest.Value, mine.Latest.Value2), kind.NameKey, "/kind/" + kind.Key)
                 {
-                    ShowIcon = true, Sub = h.StampText(mine.Latest.At), Badge = SourceText.Source(mine.Latest.Source), Spark = mine.Recent,
+                    ShowIcon = true, Sub = h.StampText(mine.Latest.At), Badge = SourceText.Source(mine.Latest.Source), Spark = mine.Recent.Count == 0 ? null : mine.Recent,
                 });
         }
         var last = trainings.Count > 0 ? trainings[0] : null;
         boxes.Add(last is null
             ? new NumberBox(Ic.Activity, "–", "nav.training", "/training") { ShowIcon = true, Sub = h.Plain("sources.no_value") }
-            : new NumberBox(Ic.Activity, SourceText.Value(h, "workout", last.Minutes, null), "nav.training", "/training")
+            : new NumberBox(Ic.Activity, last.Unreadable ? h.Plain(Readings.Unreadable) : SourceText.Value(h, "workout", last.Minutes, null), "nav.training", "/training")
             {
-                ShowIcon = true, Sub = h.StampText(last.At), Badge = SourceText.Source(last.Source), Spark = [.. trainings.Reverse().Select(t => (double)t.Minutes)],
+                ShowIcon = true, Sub = h.StampText(last.At), Badge = SourceText.Source(last.Source), Spark = [.. trainings.Reverse().Where(t => !t.Unreadable).Select(t => (double)t.Minutes)],
             });
         new NumberStrip("sources.values", [.. boxes]) { Many = true, Raised = true }.Write(ref h);
     }

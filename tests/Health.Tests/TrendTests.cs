@@ -44,7 +44,7 @@ public class TrendTests
 
     private static async Task<Trend> Course(AppKit kit, Person person, string kind, string span, TimeProvider clock)
     {
-        var result = await RunAsync(kit, person, new ReadTrend(Svc<Zones>(kit), clock), new TrendQuery(kind, span));
+        var result = await RunAsync(kit, person, new ReadTrend(Svc<Zones>(kit), Svc<Health.Sealing.RowSeal>(kit), clock), new TrendQuery(kind, span));
         Assert.True(result.Ok, result.Error?.Code);
         return result.Value;
     }
@@ -117,7 +117,7 @@ public class TrendTests
         Assert.Null(weight7.Highest);
 
         Assert.True((await RunAsync(kit, owner, Svc<SetGoal>(kit), new GoalInput("steps", "at_least", "8000"))).Ok);
-        var goals = await RunAsync(kit, owner, new ListGoals(Svc<Zones>(kit), clock), default(None));
+        var goals = await RunAsync(kit, owner, new ListGoals(Svc<Zones>(kit), Svc<Health.Sealing.RowSeal>(kit), clock), default(None));
         Assert.Equal(900m, Assert.Single(goals.Value).Today);
     }
 

@@ -49,7 +49,7 @@ public class WorkoutTests
 
     private static async Task<WorkoutList> List(AppKit kit, Person person, WorkoutQuery? query = null, TimeProvider? clock = null)
     {
-        var result = await RunAsync(kit, person, new ListWorkouts(Svc<Zones>(kit), clock), query ?? new WorkoutQuery());
+        var result = await RunAsync(kit, person, new ListWorkouts(Svc<Zones>(kit), Svc<Health.Sealing.RowSeal>(kit), clock), query ?? new WorkoutQuery());
         Assert.True(result.Ok, result.Error?.Code);
         return result.Value;
     }
@@ -110,7 +110,7 @@ public class WorkoutTests
         await Add(kit, owner, new WorkoutInput("walk", "1", Date: "2026-12-27", Time: "23:59"));          // the Sunday of the week before
         await Add(kit, owner, new WorkoutInput("walk", "2", Date: "2026-12-28", Time: "00:00"));          // the Monday
         foreach (var (clock, minutes) in new[] { (sunday, "4"), (monday, "8") })                              // no day and no time: now, in the person's zone
-            Assert.True((await RunAsync(kit, owner, new AddWorkout(Svc<Zones>(kit), clock), new WorkoutInput("run", minutes))).Ok);
+            Assert.True((await RunAsync(kit, owner, new AddWorkout(Svc<Zones>(kit), Svc<Health.Sealing.RowSeal>(kit), clock), new WorkoutInput("run", minutes))).Ok);
 
         var before = await List(kit, owner, clock: sunday);
         Assert.Equal((new DateOnly(2026, 12, 28), 6), (before.WeekFrom, before.WeekMinutes));
@@ -119,7 +119,7 @@ public class WorkoutTests
         Assert.Equal((new DateOnly(2027, 1, 4), 8), (after.WeekFrom, after.WeekMinutes));
         Assert.Equal(new DateOnly(2027, 1, 4), Assert.Single(after.Items).Day);
 
-        var heute = (await RunAsync(kit, owner, new Entries.ReadToday(Svc<Zones>(kit), monday), default(None))).Value.Training;
+        var heute = (await RunAsync(kit, owner, new Entries.ReadToday(Svc<Zones>(kit), Svc<Health.Sealing.RowSeal>(kit), monday), default(None))).Value.Training;
         Assert.Equal((8, 8), (heute.WeekMinutes, Assert.Single(heute.Workouts).Minutes));
     }
 

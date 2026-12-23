@@ -37,6 +37,7 @@ public sealed class SourcesPage(ReadToday today, ReadSources sources, OutsideReg
     public override void Define(PageBody page)
     {
         page.Title("sources.title").Back("/settings");
+        if (_values.Any(v => v.LeftOut > 0) || _view.Recent.Any(a => a.Unreadable) || _view.Trainings.Any(w => w.Unreadable)) page.Add(Readings.UnreadableNote);
         page.Add(new SourceTiles(_values, _view.Trainings));
         var apple = new AppleCard(_view, _canWrite);
         page.Add(_google is { } google ? new PanelRow((1, new GoogleCard(google)), (1, apple)) : new PanelRow((1, apple)));
@@ -46,7 +47,10 @@ public sealed class SourcesPage(ReadToday today, ReadSources sources, OutsideReg
     private Table<Arrived> Recent() => new(_view.Recent,
     [
         new("sources.col_value", static (ref Html h, Arrived a) => h.T(SourceText.NameKey(a.Kind))),
-        new("sources.col_number", static (ref Html h, Arrived a) => h.Text(SourceText.Value(h, a.Kind, a.Value, a.Value2))) { End = true },
+        new("sources.col_number", static (ref Html h, Arrived a) =>
+        {
+            if (a.Unreadable) h.T(Readings.Unreadable); else h.Text(SourceText.Value(h, a.Kind, a.Value, a.Value2));
+        }) { End = true },
         new("sources.col_source", static (ref Html h, Arrived a) => SourceText.Source(a.Source).Write(ref h)),
         new("sources.col_device", static (ref Html h, Arrived a) => h.Text(a.Device ?? "–")) { PhoneHide = true },
         new("sources.col_when", static (ref Html h, Arrived a) => h.Stamp(a.At)),

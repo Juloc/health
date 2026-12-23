@@ -39,7 +39,7 @@ public sealed class EditWorkoutPage(ReadWorkout read, UpdateWorkout update, Zone
     {
         var id = _workout.Id.ToString("D");
         page.Title("workout.edit").Place("/training").AddDialog(new FormDialog<Workout>("workout.edit", "/training/" + id + "?return=" + Uri.EscapeDataString(_back), _back, _workout,
-            w => [.. WorkoutForm.Fields(Form, w.Type, w.Minutes.ToString(CultureInfo.InvariantCulture), UpdateWorkout.Km(w.Distance), _date, _time, w.Note), new MadeLine(w.CreatedAt, w.UpdatedAt)])
+            w => [.. w.Unreadable ? [new El(Tag.P, new T(Readings.Unreadable))] : (IComponent[])[], .. WorkoutForm.Fields(Form, w.Type, w.Unreadable ? "" : w.Minutes.ToString(CultureInfo.InvariantCulture), UpdateWorkout.Km(w.Distance), _date, _time, w.Note), new MadeLine(w.CreatedAt, w.UpdatedAt)])
         {
             SubmitKey = "entry.save",
             FormId = "dialog-form",

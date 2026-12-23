@@ -24,7 +24,7 @@ public sealed class HeutePage(ReadToday read, Zones zones, TimeProvider? clock =
     private IReadOnlyList<MedicationView> _medicines = [];
     private bool _anyRoutine, _anyMedicine;
     private DateOnly _day;
-    private bool _canWrite;
+    private bool _canWrite, _unreadable;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -39,10 +39,13 @@ public sealed class HeutePage(ReadToday read, Zones zones, TimeProvider? clock =
         _medicines = result.Value.Medicines;
         _anyMedicine = result.Value.HasMedicines;
         _day = Days.Today(zones.For(c.Caller), clock);
+        var view = result.Value;
+        _unreadable = _today.Any(t => t.LeftOut > 0) || _training.LeftOut > 0 || _training.GoalUnreadable
+            || view.Goals.Any(g => g.Unreadable || g.LeftOut > 0) || _medicines.Any(m => m.Unreadable);
     }
 
     private static IComponent Row(KindToday t) =>
-        new ListRow(Readings.Tile(t.Kind), new T(t.Kind.NameKey), Readings.Sub(t.Latest), new Readings.Value(t.Kind, t.Latest)) { Href = "/kind/" + t.Kind.Key, Extra = [new Spark(t.Recent) { Min = null, Cat = t.Kind.Cat }] };
+        new ListRow(Readings.Tile(t.Kind), new T(t.Kind.NameKey), Readings.Sub(t.Latest), new Readings.Value(t.Kind, t.Latest)) { Href = "/kind/" + t.Kind.Key, Extra = t.Recent.Count == 0 ? [] : [new Spark(t.Recent) { Min = null, Cat = t.Kind.Cat }] };
 
     private static TrioItem Goal(GoalToday goal)
     {
@@ -66,8 +69,10 @@ public sealed class HeutePage(ReadToday read, Zones zones, TimeProvider? clock =
             var at = _goals.Count > 0 && _goals[0].Kind == Kinds.Steps ? 1 : 0;
             rings = [.. rings[..at], new TrioItem(new WorkoutText.Dial(_training.WeekMinutes, minutes), new WorkoutText.Under(minutes), "/training"), .. rings[at..]];
         }
+        else if (_training.GoalUnreadable) rings = [.. rings, new TrioItem(new T(Readings.Unreadable), new T("workout.ring"), "/training")];
         IComponent[] left = rings.Length > 0 ? [new Card("today.goals", new NumberTrio(rings)), routines] : [routines];
         if (_anyMedicine) left = [.. left, new SwapPart(MedicineCard.Part, MedicineCard.Of(_medicines, _day, _canWrite))];
+        if (_unreadable) page.Add(Readings.UnreadableNote);
         page.Add(new PanelRow((1, new El(Tag.Div, left).Class("stack")), (1, new El(Tag.Div, values, quiet).Class("stack"))));
         // "+ Eintrag" is the main action, "New routine" beside it: the top bar on a phone, the dock at the bottom of a wide screen; no second button under the text
         if (_canWrite)

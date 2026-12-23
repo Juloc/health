@@ -33,9 +33,9 @@ public sealed class RecordIntake(Zones zones, TimeProvider? clock = null) : Serv
         if (v.Error is { } problem) return problem;
 
         var rows = await c.Tx.QueryAsync($"""
-            select {MedicineColumns.List}, exists (select 1 from intakes i where i.medicine_id = m.id and i.user_id = $2 and i.day = $3::date and i.slot = $4)
+            select {MedicineColumns.Schedule}, exists (select 1 from intakes i where i.medicine_id = m.id and i.user_id = $2 and i.day = $3::date and i.slot = $4)
             from medicines m where m.id = $1 and m.user_id = $2 and m.deleted_at is null for update
-            """, static r => (Medicine: MedicineColumns.Row(r), Said: r.GetBoolean(9)), c.Ct, c.In.Id, c.UserId, day, (short)slot!.Value);
+            """, static r => (Medicine: MedicineColumns.Scheduled(r), Said: r.GetBoolean(6)), c.Ct, c.In.Id, c.UserId, day, (short)slot!.Value);
         if (rows.Count != 1) return Error.NotFound();
         var (medicine, said) = rows[0];
         if (!said && !(medicine.PlannedOn(day) && medicine.Times.Contains(slot.Value)))

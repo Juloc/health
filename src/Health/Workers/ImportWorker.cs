@@ -1,6 +1,7 @@
 using System.Globalization;
 using Base.Data;
 using Health.AppleHealth;
+using Health.Sealing;
 using Npgsql;
 
 namespace Health.Import;
@@ -10,7 +11,7 @@ namespace Health.Import;
 /// transaction sets its own time limits (a shared server may end a statement after 30 s), and a run ends after <see cref="ImportLimits.MaxRun"/> or when its row is no longer <c>reading</c> (cancelled, the account
 /// removed). The file is deleted afterwards, also after a failure. Each round also deletes what is left in the folder and drops a read file nobody took for a day. A log line holds the code or the type of a fault, never a value, a name or a message.
 /// </summary>
-public sealed class ImportRound(NpgsqlDataSource db, ImportFiles files, ImportLimits limits, TimeProvider time, ILogger<ImportRound> log)
+public sealed class ImportRound(NpgsqlDataSource db, ImportFiles files, ImportLimits limits, RowSeal seal, TimeProvider time, ILogger<ImportRound> log)
 {
     private static readonly TimeSpan UploadKept = TimeSpan.FromHours(1), ClaimGrace = TimeSpan.FromMinutes(5), ReadyKept = TimeSpan.FromHours(24);
 
@@ -71,13 +72,14 @@ public sealed class ImportRound(NpgsqlDataSource db, ImportFiles files, ImportLi
             // the role's own limits are made for requests: a large file is copied and sorted for longer (set_config with true is "set local")
             await tx.ExecAsync("select set_config('statement_timeout', $1, true), set_config('idle_in_transaction_session_timeout', $1, true)", run.Token,
                 Math.Max(1, (long)limits.MaxRun.TotalMilliseconds).ToString(CultureInfo.InvariantCulture));
-            await Staging.CreateAsync(tx, run.Token);
+            var staging = new Staging(seal, person, id);
+            await staging.CreateAsync(tx, run.Token);
             DateTimeOffset? exported;
             using (var zip = ExportZip.Open(files.PathOf(id), limits, run.Token))
             using (var xml = zip.OpenMain())
             using (var reader = xml.Reader())
-                exported = await Staging.CopyAsync(connection, reader, zone, limits, run.Token);
-            await Staging.WriteAsync(tx, id, person, await Rules.CollectAsync(connection, person, zone, exported, limits, run.Token), run.Token);
+                exported = await staging.CopyAsync(connection, reader, zone, limits, run.Token);
+            await staging.WriteAsync(tx, await Rules.CollectAsync(connection, staging, person, zone, exported, limits, run.Token), run.Token);
             // cancelled in the meantime: nothing is kept
             if (await tx.ExecAsync("update imports set state = 'ready', finished_at = $2, updated_at = now() where id = $1 and state = 'reading'", run.Token, id, time.GetUtcNow()) == 1) await transaction.CommitAsync(run.Token);
         }

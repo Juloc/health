@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using Base.Core;
 using Base.Service;
 using Health.Entries;
+using Health.Sealing;
 
 namespace Health.Workouts;
 
@@ -19,14 +21,23 @@ public sealed record WorkoutQuery(string? From = null, string? To = null, string
 /// <param name="WeekMinutes">The minutes of that week.</param>
 /// <param name="GoalMinutes">The goal of minutes a week (at least), or null when none is set.</param>
 /// <param name="DayMinutes">The minutes of each day of that week, Monday first.</param>
-public sealed record WorkoutList(IReadOnlyList<Workout> Items, string? Next, DateOnly From, DateOnly To, DateOnly WeekFrom, int WeekMinutes, int? GoalMinutes, IReadOnlyList<int> DayMinutes);
+public sealed record WorkoutList(IReadOnlyList<Workout> Items, string? Next, DateOnly From, DateOnly To, DateOnly WeekFrom, int WeekMinutes, int? GoalMinutes, IReadOnlyList<int> DayMinutes)
+{
+    /// <summary>Trainings of the week that cannot be opened, so the minutes are without them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int LeftOut { get; init; }
+
+    /// <summary>A goal is set and cannot be opened.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GoalUnreadable { get; init; }
+}
 
 /// <summary>
 /// The person's training in a range of days (at most 400), one bounded page by cursor (LIST-01), with the total of one ISO week (Monday to Sunday, in the person's own time zone) against the goal. The statements name the owner and leave out the
 /// bin (DATA-03).
 /// </summary>
 [Tool(Main = true)]
-public sealed class ListWorkouts(Zones zones, TimeProvider? clock = null) : Service<WorkoutQuery, WorkoutList>
+public sealed class ListWorkouts(Zones zones, RowSeal seal, TimeProvider? clock = null) : Service<WorkoutQuery, WorkoutList>
 {
     public const int RangeMax = 400;
 
@@ -50,19 +61,25 @@ public sealed class ListWorkouts(Zones zones, TimeProvider? clock = null) : Serv
         if (to < first || to.DayNumber - first.DayNumber >= RangeMax) return Error.Invalid("invalid", "The range is at most 400 days and ends after it starts.");
         var week = Routines.Week.Monday(first <= today && today <= to ? today : to);
 
-        var days = await c.Sql.QueryAsync("""
-            select coalesce(sum(w.minutes), 0)::int, (select target::int from goals where user_id = $1 and kind = $3)
-            from generate_series(0, 6) as g(n)
-            left join workouts w on w.user_id = $1 and w.day = $2::date + g.n and w.deleted_at is null
-            group by g.n order by g.n
-            """, static r => (Minutes: r.GetInt32(0), Goal: r.IsDBNull(1) ? (int?)null : r.GetInt32(1)), c.Ct, c.UserId, week, WorkoutGoalInput.Key);
+        var person = c.UserId;
+        var sums = await c.Sql.QueryAsync($"""
+            select g.sealed, g.target, w.*
+            from (select 1) s
+            left join goals g on g.user_id = $1 and g.kind = $3
+            left join lateral (select {WorkoutColumns.List} from workouts where user_id = $1 and deleted_at is null and day >= $2::date and day <= $2::date + 6) w on true
+            """, r => (Goal: WorkoutColumns.Goal(r, seal, person), Workout: r.IsDBNull(2) ? null : WorkoutColumns.Row(r, seal, person, 2)), c.Ct, c.UserId, week, WorkoutGoalInput.Key);
+        var of = sums.Where(x => x.Workout is not null).Select(x => x.Workout!).ToList();
+        int[] days = [.. Enumerable.Range(0, 7).Select(i => of.Where(w => !w.Unreadable && w.Day == week.AddDays(i)).Sum(w => w.Minutes))];
+        var (goalMinutes, goalUnreadable) = sums[0].Goal;
 
         var limit = Math.Clamp(c.In.Limit, 1, PageRequest.MaxLimit);       // a limit is never trusted (LIST-01)
         var start0 = !TryAfter(c.In.After, out var at, out var id);
         var rows = await c.Sql.QueryAsync($"select {WorkoutColumns.List} from workouts where user_id = $1 and deleted_at is null and day >= $2::date and day <= $3::date and ($4::boolean or (started_at, id) < ($5::timestamptz, $6::uuid)) order by started_at desc, id desc limit $7",
-            WorkoutColumns.Row, c.Ct, c.UserId, first, to, start0, at, id, limit + 1);
+            WorkoutColumns.Row(seal, person), c.Ct, c.UserId, first, to, start0, at, id, limit + 1);
         var page = Page<Workout>.From(rows, limit, r => Cursor.Encode(r.At.UtcTicks.ToString(CultureInfo.InvariantCulture), r.Id.ToString("N")));
-        return new WorkoutList(page.Items, page.Next, first, to, week, days.Sum(d => d.Minutes), days[0].Goal, [.. days.Select(d => d.Minutes)]);
+        var leftOut = of.Count(w => w.Unreadable);
+        seal.Report(leftOut + rows.Count(r => r.Unreadable && r.Day.DayNumber - week.DayNumber is < 0 or > 6) + (goalUnreadable ? 1 : 0));
+        return new WorkoutList(page.Items, page.Next, first, to, week, days.Sum(), goalMinutes, days) { LeftOut = leftOut, GoalUnreadable = goalUnreadable };
     }
 
     private static bool TryAfter(string? after, out DateTimeOffset at, out Guid id)

@@ -37,7 +37,7 @@ public sealed class EditEntryPage(ReadEntry read, UpdateEntry update, Zones zone
     {
         var kind = Kinds.Find(_entry.Kind) ?? Kinds.All[0];
         var here = "/entries/" + _entry.Id.ToString("D") + (_back == "/" ? "" : "?return=" + Uri.EscapeDataString(_back));
-        page.Title("entry.edit").AddDialog(new FormDialog<Kind>("entry.edit", here, _back, kind, k => [new El(Tag.Strong, new T(k.NameKey)), new El(Tag.P, new Readings.From(_entry.Source, _entry.SourceName)), .. EntryForm.Fields(Form, k, k.Key, _date, _time, Readings.Plain(_entry.Value), _entry.Value2 is { } s ? Readings.Plain(s) : "", _entry.Note), new MadeLine(_entry.CreatedAt, _entry.UpdatedAt)])
+        page.Title("entry.edit").AddDialog(new FormDialog<Kind>("entry.edit", here, _back, kind, k => [new El(Tag.Strong, new T(k.NameKey)), new El(Tag.P, new Readings.From(_entry.Source, _entry.SourceName)), .. _entry.Unreadable ? [new El(Tag.P, new T(Readings.Unreadable))] : (IComponent[])[], .. EntryForm.Fields(Form, k, k.Key, _date, _time, _entry.Unreadable ? "" : Readings.Plain(_entry.Value), _entry.Value2 is { } s ? Readings.Plain(s) : "", _entry.Note), new MadeLine(_entry.CreatedAt, _entry.UpdatedAt)])
         {
             SubmitKey = "entry.save",
             FormId = "dialog-form",

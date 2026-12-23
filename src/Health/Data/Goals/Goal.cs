@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Base.Core;
 using Health.Entries;
 
@@ -11,9 +12,17 @@ public static class Directions
     public static readonly IReadOnlyList<string> All = [AtLeast, AtMost, Around];
 }
 
-/// <summary>One stored goal of a person: the kind, which way, the number, and for blood pressure the lower one.</summary>
-public sealed record Goal(string Kind, string Direction, decimal Target, decimal? Target2)
+/// <summary>
+/// One stored goal of a person: the kind, which way, the number, and for blood pressure the lower one. <see cref="Unreadable"/>: the numbers cannot be opened; <see cref="Target"/> then is no number at all (never shown or compared, null in a tool's answer).
+/// </summary>
+public sealed record Goal(string Kind, string Direction, [property: JsonIgnore] decimal Target, decimal? Target2)
 {
+    [JsonPropertyName("target")]
+    public decimal? Answered => Unreadable ? null : Target;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Unreadable { get; init; }
+
     /// <summary>
     /// Whether a value that changed by <paramref name="change"/> to <paramref name="latest"/> moved towards the goal: it is closer to it than before. A value that already met the goal and still does has not moved towards it.
     /// For blood pressure neither value may be farther away and one has to be closer.

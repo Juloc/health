@@ -44,7 +44,12 @@ public sealed record ImportKind(string Kind, int New, int AlreadyThere, DateOnly
 /// One import run. <see cref="Kinds"/> is the preview while the state is <c>ready</c>, with the devices, examples and weight course of all of it, and what was taken afterwards.
 /// </summary>
 public sealed record ImportView(Guid Id, string State, string? Error, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset? TakenAt, DateTimeOffset? UndoneAt, DateOnly? From, DateOnly? To,
-    IReadOnlyList<ImportKind> Kinds, IReadOnlyList<string> Devices, IReadOnlyList<ImportExample> Examples, IReadOnlyList<WeightPoint> Weight);
+    IReadOnlyList<ImportKind> Kinds, IReadOnlyList<string> Devices, IReadOnlyList<ImportExample> Examples, IReadOnlyList<WeightPoint> Weight)
+{
+    /// <summary>Staged values and the person's own weights that cannot be opened: the preview is without them.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int LeftOut { get; init; }
+}
 
 /// <summary>
 /// The folder <c>imports</c> of the data folder. A file that waits to be read is named by its run's id; an upload no run has claimed yet by the person and a random id (<c>.upload</c>, while it is written

@@ -63,7 +63,7 @@ public class MedicineTests
     }
 
     private static async Task<IReadOnlyList<Intake>> Intakes(AppKit kit, Person person, TimeProvider clock) =>
-        Assert.Single((await RunAsync(kit, person, new ListMedications(Svc<Zones>(kit), clock), default(None))).Value).Today;
+        Assert.Single((await RunAsync(kit, person, new ListMedications(Svc<Zones>(kit), Svc<Health.Sealing.RowSeal>(kit), clock), default(None))).Value).Today;
 
     private static async Task<bool> Record(AppKit kit, Person person, TimeProvider clock, Guid id, string time, string state, string? day = null) =>
         (await RunAsync(kit, person, new RecordIntake(Svc<Zones>(kit), clock), new IntakeInput(id, time, state, day is null ? null : Day(day)))).Ok;

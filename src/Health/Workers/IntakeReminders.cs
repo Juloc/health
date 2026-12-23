@@ -26,13 +26,13 @@ public sealed class IntakeReminderRound(NpgsqlDataSource db, Notifier notifier, 
     public async Task RunAsync(DateTimeOffset now, CancellationToken ct)
     {
         var rows = await db.QueryAsync($"""
-            select {MedicineColumns.List}, m.user_id,
+            select {MedicineColumns.Schedule}, m.user_id,
               (select value::text from user_settings s where s.user_id = m.user_id and s.key = 'zone'),
               (select value::text from user_settings s where s.user_id = m.user_id and s.key = 'zone_device'),
               (select value::text from user_settings s where s.user_id = m.user_id and s.key = 'lang')
             from medicines m join (select id as uid from users where state = 'active') u on u.uid = m.user_id
             where m.deleted_at is null and m.active
-            """, static r => new Row(r.GetGuid(9), MedicineColumns.Row(r), Value(r, 10), Value(r, 11), Value(r, 12)), ct);
+            """, static r => new Row(r.GetGuid(6), MedicineColumns.Scheduled(r), Value(r, 7), Value(r, 8), Value(r, 9)), ct);
 
         foreach (var person in rows.GroupBy(r => r.Person))
         {

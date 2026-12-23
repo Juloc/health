@@ -17,6 +17,7 @@ internal static class KindDays
         var back = "?return=" + Uri.EscapeDataString("/kind/" + kind.Key);
         return new DayList<EntryRow>(page.Items, static e => e.Day, "kind.entries", (ref Html h, EntryRow e) =>
         {
+            if (e.Unreadable) { h.T(Readings.Unreadable); return; }
             Readings.Number(ref h, kind, e.Value, e.Value2);
             Readings.Unit(ref h, kind);
         })

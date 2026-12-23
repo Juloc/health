@@ -9,6 +9,7 @@ using Base.Web.Settings;
 using Health.Entries;
 using Health.Import;
 using Health.Medicines;
+using Health.Sealing;
 using Health.Sources;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -64,8 +65,15 @@ public static class HealthHost
     {
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
+        // before anything is added or written: does the key of the data folder open what the database holds?
+        var cfg = builder.Configuration;
+        var found = KeyFit.Look(cfg["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection, cfg["BASE_DB_PASSWORD_FILE"],
+            new SecretBox(SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data")));
+        if (!found.Fits) return WrongKeyApp.Build(builder, found);
         var definition = options is null ? Options : options(Options);
         builder.AddBase(definition);
+        builder.Services.AddSingleton<RowSeal>();          // values, notes, medicines and goals are sealed in the database (Data/Sealing)
+        builder.Services.AddSingleton<SealOldRows>();
         builder.Services.AddBinPurge("entries");          // what stays in the bin for more than 30 days goes (decision 484)
         builder.Services.AddBinPurge("routines");         // a routine takes its ticks with it
         builder.Services.AddBinPurge("workouts");
@@ -85,10 +93,18 @@ public static class HealthHost
         return app;
     }
 
-    /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>
+    /// <summary>
+    /// Brings the schema up to date, writes the setup code to the log while there is no account, seals the rows that are still plain, then starts. With a key that does not fit the data it changes nothing and serves the one page that says so.
+    /// </summary>
     public static async Task StartAsync(WebApplication app)
     {
-        await app.StartBaseAsync();
+        if (app.Services.GetService<KeyFit>() is { } wrong)
+            app.Logger.LogError("The key of the data folder does not fit the database: {Unreadable} of {Sample} sealed rows looked at cannot be opened. Nothing is changed. Put the secret.key of this database into the data folder and start again.", wrong.Unreadable, wrong.Sample);
+        else
+        {
+            await app.StartBaseAsync();
+            await app.Services.GetRequiredService<SealOldRows>().RunAsync();
+        }
         await app.StartAsync();
     }
 }

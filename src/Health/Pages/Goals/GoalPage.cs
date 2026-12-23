@@ -47,9 +47,10 @@ public sealed class GoalPage(ListGoals goals, SetGoal set) : Page
     private IEnumerable<IComponent> Fields(Kind kind)
     {
         yield return new El(Tag.Strong, new T(kind.NameKey));
+        if (_goal is { Unreadable: true }) yield return new El(Tag.P, new T(Readings.Unreadable));
         yield return new FormSegmented("direction", "goal.field.direction", Form, [.. Directions.All.Select(d => new Choice(d, "goal.direction." + d))],
             _goal?.Direction ?? (kind.PerDay ? Directions.AtLeast : Directions.Around));
-        var target = new FormControl("target", kind.HasTwo ? "entry.field.value_upper" : "goal.field.target", Form, maxLength: 12, start: _goal is { } g ? Readings.Plain(g.Target) : "").Required().Autofocus().Hints("off", "decimal");
+        var target = new FormControl("target", kind.HasTwo ? "entry.field.value_upper" : "goal.field.target", Form, maxLength: 12, start: _goal is { Unreadable: false } g ? Readings.Plain(g.Target) : "").Required().Autofocus().Hints("off", "decimal");
         yield return target;
         if (kind.AsClock) yield return new QuietLine(Ic.Info, new T("entry.hint.sleep"));
         if (kind.PerDay) yield return new QuietLine(Ic.Info, new T("goal.hint.day"));

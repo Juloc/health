@@ -10,12 +10,14 @@ namespace Health.Workouts;
 public sealed class WorkoutGoalPage(ListWorkouts list, SetWorkoutGoal set) : Page
 {
     private int? _goal;
+    private bool _unreadable;
 
     public override async ValueTask Load(PageContext c)
     {
         var result = await c.Run(list, new WorkoutQuery(Limit: 1));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _goal = result.Value.GoalMinutes;
+        _unreadable = result.Value.GoalUnreadable;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -32,11 +34,12 @@ public sealed class WorkoutGoalPage(ListWorkouts list, SetWorkoutGoal set) : Pag
             [
                 new FormControl("minutes", "workout.field.goal", Form, maxLength: 5, start: goal?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Required().Autofocus().Hints("off", "numeric"),
                 new QuietLine(Ic.Info, new T("workout.goal.hint")),
+                .. _unreadable ? [new El(Tag.P, new T(Readings.Unreadable))] : (IComponent[])[],
             ])
         {
             SubmitKey = "entry.save",
             FormId = "dialog-form",
-            Start = _goal is null ? [] : [new LinkButton("/training/goal/remove", "goal.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash }],
+            Start = _goal is null && !_unreadable ? [] : [new LinkButton("/training/goal/remove", "goal.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash }],
         });
     }
 }

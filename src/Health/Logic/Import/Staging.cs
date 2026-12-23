@@ -2,6 +2,7 @@ using System.Globalization;
 using Base.Data;
 using Health.AppleHealth;
 using Health.Entries;
+using Health.Sealing;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -10,17 +11,26 @@ namespace Health.Import;
 /// <summary>
 /// The file in the database while it is read: every record that is kept goes into a temporary table of the worker's transaction (never a list in memory). <see cref="Rules"/> reads it back, ordered, and works out what the file
 /// would bring; that goes into <c>import_items</c>. The statements here only store and order; no rule about values stands in SQL.
+/// <para>
+/// A temporary table can reach the disk of the database, so the values of a record are sealed there too, and the name of a device never goes in: the database holds a number for it, and the names stay in the memory of the run.
+/// </para>
 /// </summary>
-internal static class Staging
+internal sealed class Staging(RowSeal seal, Guid person, Guid import)
 {
-    public static Task CreateAsync(SqlTx tx, CancellationToken ct) => tx.ExecAsync("""
-        create temporary table import_raw (seq bigint not null, kind text not null, type text, at timestamptz not null, until timestamptz not null, day date not null, value numeric not null, value2 numeric, rank smallint not null, source text) on commit drop
+    // far more devices and apps than a file of one person names; the names are held in memory
+    private const int MaxSources = 10_000;
+
+    private readonly Dictionary<string, int> _numbers = new(StringComparer.Ordinal);
+    private readonly List<string> _names = [];       // the name of the number n is at n - 1
+
+    public Task CreateAsync(SqlTx tx, CancellationToken ct) => tx.ExecAsync("""
+        create temporary table import_raw (seq bigint not null, kind text not null, type text, at timestamptz not null, until timestamptz not null, day date not null, sealed text not null, rank smallint not null, source_no int) on commit drop
         """, ct).AsTask();
 
     /// <summary>Reads the whole XML into the temporary table and returns the moment the export was made.</summary>
-    public static async Task<DateTimeOffset?> CopyAsync(NpgsqlConnection connection, System.Xml.XmlReader xml, TimeZoneInfo zone, ImportLimits limits, CancellationToken ct)
+    public async Task<DateTimeOffset?> CopyAsync(NpgsqlConnection connection, System.Xml.XmlReader xml, TimeZoneInfo zone, ImportLimits limits, CancellationToken ct)
     {
-        await using var copy = await connection.BeginBinaryImportAsync("copy import_raw (seq, kind, type, at, until, day, value, value2, rank, source) from stdin (format binary)", ct);
+        await using var copy = await connection.BeginBinaryImportAsync("copy import_raw (seq, kind, type, at, until, day, sealed, rank, source_no) from stdin (format binary)", ct);
         long count = 0;
         var exported = ExportReader.Read(xml, r =>
         {
@@ -34,13 +44,20 @@ internal static class Staging
             copy.Write(r.At.ToUniversalTime(), NpgsqlDbType.TimestampTz);
             copy.Write(r.Until.ToUniversalTime(), NpgsqlDbType.TimestampTz);
             copy.Write(day, NpgsqlDbType.Date);
-            copy.Write(r.Value, NpgsqlDbType.Numeric);
-            if (r.Value2 is { } second) copy.Write(second, NpgsqlDbType.Numeric); else copy.WriteNull();
+            copy.Write(seal.Seal(Bindings.Raw(person, import, count), new RawPart(r.Value, r.Value2)), NpgsqlDbType.Text);
             copy.Write((short)r.Rank, NpgsqlDbType.Smallint);
-            if (r.Source is null) copy.WriteNull(); else copy.Write(r.Source, NpgsqlDbType.Text);
+            if (r.Source is null) copy.WriteNull(); else copy.Write(Number(r.Source), NpgsqlDbType.Integer);
         }, ct);
         await copy.CompleteAsync(ct);
         return exported;
+    }
+
+    private int Number(string source)
+    {
+        if (_numbers.TryGetValue(source, out var number)) return number;
+        if (_names.Count >= MaxSources) throw new ImportRefused(ImportRefused.TooLarge);
+        _names.Add(source);
+        return _numbers[source] = _names.Count;
     }
 
     /// <summary>One record as it is read back.</summary>
@@ -49,11 +66,16 @@ internal static class Staging
     /// <summary>
     /// The records of one kind, best device first (<paramref name="byTime"/>: earliest first). Records of one source with the same start and end are one: the later one in the file wins.
     /// </summary>
-    public static async IAsyncEnumerable<Raw> ReadAsync(NpgsqlConnection connection, string kind, bool byTime, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    public async IAsyncEnumerable<Raw> ReadAsync(NpgsqlConnection connection, string kind, bool byTime, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        var order = byTime ? "at, until, source, seq" : "rank, source, at, until, seq";
-        await using var command = new NpgsqlCommand($"select type, at, until, day, value, value2, rank, source from import_raw where kind = $1 order by {order}", connection);
+        // the order by the names of the devices, without the names: the place of each number
+        var places = new int[_names.Count];
+        var sorted = Enumerable.Range(1, _names.Count).OrderBy(n => _names[n - 1], StringComparer.Ordinal).ToList();
+        for (var i = 0; i < sorted.Count; i++) places[sorted[i] - 1] = i;
+        var order = byTime ? "at, until, ($2::int[])[source_no], seq" : "rank, ($2::int[])[source_no], at, until, seq";
+        await using var command = new NpgsqlCommand($"select type, at, until, day, sealed, seq, rank, source_no from import_raw where kind = $1 order by {order}", connection);
         command.Parameters.Add(new NpgsqlParameter { Value = kind });
+        command.Parameters.Add(new NpgsqlParameter { Value = places });
         // the driver's own 30 s would end the sort of a large file; the run's time limit and the transaction's bound it
         command.CommandTimeout = 0;
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -62,24 +84,31 @@ internal static class Staging
         {
             // rows that are buffered are given without a look at the token
             ct.ThrowIfCancellationRequested();
+            var part = seal.Open<RawPart>(Bindings.Raw(person, import, reader.GetInt64(5)), reader.GetString(4)) ?? throw new ImportRefused(ImportRefused.Failed);
             var next = new Raw(reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetFieldValue<DateTimeOffset>(1), reader.GetFieldValue<DateTimeOffset>(2), reader.GetFieldValue<DateOnly>(3),
-                reader.GetDecimal(4), reader.IsDBNull(5) ? null : reader.GetDecimal(5), reader.GetInt16(6), reader.IsDBNull(7) ? null : reader.GetString(7));
+                part.Value, part.Value2, reader.GetInt16(6), reader.IsDBNull(7) ? null : _names[reader.GetInt32(7) - 1]);
             if (held is not null && (held.At != next.At || held.Until != next.Until || held.Source != next.Source)) yield return held;
             held = next;
         }
         if (held is not null) yield return held;
     }
 
-    public static Task WriteAsync(SqlTx tx, Guid import, Guid person, IReadOnlyList<Item> items, CancellationToken ct) => tx.ExecAsync("""
-        insert into import_items (import_id, user_id, kind, type, at, day, value, value2, distance_m, source_name, external_key)
-        select $1, $2, t.* from unnest($3::text[], $4::text[], $5::timestamptz[], $6::date[], $7::numeric[], $8::numeric[], $9::int[], $10::text[], $11::text[]) as t
+    public Task WriteAsync(SqlTx tx, IReadOnlyList<Item> items, CancellationToken ct) => tx.ExecAsync("""
+        insert into import_items (import_id, user_id, kind, type, at, day, external_key, sealed)
+        select $1, $2, t.* from unnest($3::text[], $4::text[], $5::timestamptz[], $6::date[], $7::text[], $8::text[]) as t
         on conflict do nothing
         """, ct, import, person,
         items.Select(i => i.Kind).ToArray(), items.Select(i => i.Type).ToArray(), items.Select(i => i.At.ToUniversalTime()).ToArray(), items.Select(i => i.Day).ToArray(),
-        items.Select(i => i.Value).ToArray(), items.Select(i => i.Value2).ToArray(), items.Select(i => i.Distance).ToArray(), items.Select(i => i.Source).ToArray(), items.Select(i => i.Key).ToArray()).AsTask();
+        items.Select(i => i.Key).ToArray(), items.Select(i => seal.Seal(Bindings.Item(person, import, i.Key), new ItemPart(i.Value, i.Value2, i.Distance, i.Source))).ToArray()).AsTask();
 
-    public const string ItemColumns = "kind, type, at, day, value, value2, distance_m, source_name, external_key";
+    public const string ItemColumns = "kind, type, at, day, value, value2, distance_m, source_name, external_key, sealed";
 
-    public static Item Row(NpgsqlDataReader r) => new(r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.GetFieldValue<DateTimeOffset>(2), r.GetFieldValue<DateOnly>(3), r.GetDecimal(4),
-        r.IsDBNull(5) ? null : r.GetDecimal(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetString(7), r.GetString(8));
+    /// <summary>How a staged item of the run is read and opened; null when it cannot be.</summary>
+    public static Func<NpgsqlDataReader, Item?> Row(RowSeal seal, Guid person, Guid import) => r =>
+    {
+        var key = r.GetString(8);
+        var part = seal.Read(r, 9, Bindings.Item(person, import, key), static r => new ItemPart(r.GetDecimal(4),
+            r.IsDBNull(5) ? null : r.GetDecimal(5), r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetString(7)));
+        return part is null ? null : new Item(r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.GetFieldValue<DateTimeOffset>(2), r.GetFieldValue<DateOnly>(3), part.Value, part.Value2, part.Distance, part.Source, key);
+    };
 }

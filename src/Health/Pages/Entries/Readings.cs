@@ -32,6 +32,12 @@ internal static class Readings
         if (value2 is { } second) { h.Text("/"); h.Num((double)second, kind.Decimals); }
     }
 
+    /// <summary>What stands where a value cannot be opened.</summary>
+    public const string Unreadable = "value.unreadable";
+
+    /// <summary>The one line of a page that says some values are not in its sums.</summary>
+    public static IComponent UnreadableNote => new QuietLine(Ic.Info, new T("value.unreadable_note"));
+
     /// <summary>A stored number as the form takes it back: a point, no trailing zeros (<c>78.4</c>); the field accepts it in every language.</summary>
     public static string Plain(decimal v) => v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -41,8 +47,8 @@ internal static class Readings
         public void Write(ref Html h)
         {
             h.Open(Tag.Span); h.Class("hv"u8);
-            h.Open(Tag.Strong); Number(ref h, kind, e.Value, e.Value2); h.Close(Tag.Strong);
-            h.Open(Tag.Span); h.Class("hv-unit"u8); h.T(kind.UnitKey); h.Close(Tag.Span);
+            h.Open(Tag.Strong); if (e.Unreadable) h.T(Unreadable); else Number(ref h, kind, e.Value, e.Value2); h.Close(Tag.Strong);
+            if (!e.Unreadable) { h.Open(Tag.Span); h.Class("hv-unit"u8); h.T(kind.UnitKey); h.Close(Tag.Span); }
             h.Close(Tag.Span);
         }
     }

@@ -56,12 +56,13 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
         var head = new RowList(new ListRow(Readings.Tile(kind), new T(kind.NameKey), new Under(kind, _trend.Goal), [.. badge, others]));
         var chooser = new SpanChooser(path, _span) { Spans = ReadTrend.Offered };
         // the change is drawn in the good colour only when there is a goal and it moved towards it; else it stands like the other numbers, never in a warning colour
-        var closer = !kind.PerDay && _trend is { Goal: { } goal, Latest: { } latest, Change: { } by } && Shown(kind, by) != 0m && goal.Closer(latest, by, _trend.Latest2, _trend.Change2);
+        var closer = !kind.PerDay && _trend is { Goal: { Unreadable: false } goal, Latest: { } latest, Change: { } by } && Shown(kind, by) != 0m && goal.Closer(latest, by, _trend.Latest2, _trend.Change2);
         var card = _trend.Points.Count == 0 ? new Card(null, head, chooser) : new Card(null, head, chooser, closer ? new TonedNumbers(kind, _trend) : new NumberTrio(Numbers(kind)));
         IComponent days = _entries.Items.Count == 0
             ? new Card(null, new EmptyState(Ic.Activity, "kind.empty", "kind.empty_text"))
             : KindDays.List(kind, _entries, _today, _canWrite, _trend.Span, _older);
         // on a wide screen the course stands at the left and the entries at the right; on a phone one under the other
+        if (_trend.LeftOut > 0 || _trend.Goal is { Unreadable: true } || _entries.Items.Any(e => e.Unreadable)) page.Add(Readings.UnreadableNote);
         page.Add(new MainSide([card, Course(kind)], [days]));
     }
 
@@ -110,7 +111,7 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
             : [ChartSeries.Keyed(kind.NameKey, 0) with { Cat = kind.Cat }];
         var points = _trend.Points.Select(p => new ChartPoint(p.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             two ? [(double)p.Value, (double)(p.Value2 ?? 0m)] : [(double)p.Value]) { Day = p.Day }).ToList();
-        ChartTarget[] targets = _trend.Goal is not { } goal ? []
+        ChartTarget[] targets = _trend.Goal is not { Unreadable: false } goal ? []
             : goal.Target2 is { } lower ? [ChartTarget.Keyed("goal.title", (double)goal.Target), ChartTarget.Keyed("goal.title", (double)lower)]
             : [ChartTarget.Keyed("goal.title", (double)goal.Target)];
         return new Chart("trend", series, points)
