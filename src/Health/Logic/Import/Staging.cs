@@ -93,13 +93,20 @@ internal sealed class Staging(RowSeal seal, Guid person, Guid import)
         if (held is not null) yield return held;
     }
 
-    public Task WriteAsync(SqlTx tx, IReadOnlyList<Item> items, CancellationToken ct) => tx.ExecAsync("""
-        insert into import_items (import_id, user_id, kind, type, at, day, external_key, sealed)
-        select $1, $2, t.* from unnest($3::text[], $4::text[], $5::timestamptz[], $6::date[], $7::text[], $8::text[]) as t
-        on conflict do nothing
-        """, ct, import, person,
-        items.Select(i => i.Kind).ToArray(), items.Select(i => i.Type).ToArray(), items.Select(i => i.At.ToUniversalTime()).ToArray(), items.Select(i => i.Day).ToArray(),
-        items.Select(i => i.Key).ToArray(), items.Select(i => seal.Seal(Bindings.Item(person, import, i.Key), new ItemPart(i.Value, i.Value2, i.Distance, i.Source))).ToArray()).AsTask();
+    // the sealed texts of a whole large file at once would be most of the memory the server has
+    public const int WriteBatch = 5000;
+
+    public async Task WriteAsync(SqlTx tx, IReadOnlyList<Item> items, CancellationToken ct)
+    {
+        foreach (var part in items.Chunk(WriteBatch))
+            await tx.ExecAsync("""
+                insert into import_items (import_id, user_id, kind, type, at, day, external_key, sealed)
+                select $1, $2, t.* from unnest($3::text[], $4::text[], $5::timestamptz[], $6::date[], $7::text[], $8::text[]) as t
+                on conflict do nothing
+                """, ct, import, person,
+                part.Select(i => i.Kind).ToArray(), part.Select(i => i.Type).ToArray(), part.Select(i => i.At.ToUniversalTime()).ToArray(), part.Select(i => i.Day).ToArray(),
+                part.Select(i => i.Key).ToArray(), part.Select(i => seal.Seal(Bindings.Item(person, import, i.Key), new ItemPart(i.Value, i.Value2, i.Distance, i.Source))).ToArray());
+    }
 
     public const string ItemColumns = "kind, type, at, day, value, value2, distance_m, source_name, external_key, sealed";
 

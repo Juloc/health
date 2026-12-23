@@ -637,7 +637,11 @@ public class SealedTests
                 await Task.Delay(50);
             }
         }, Ct);
-        T Ms<T>(string name, Stopwatch clock, T result) { report.Add($"{name} {clock.Elapsed.TotalMilliseconds:0} ms"); return result; }
+        T Ms<T>(string name, Stopwatch clock, T result)
+        {
+            report.Add($"{name} {clock.Elapsed.TotalMilliseconds:0} ms, heap at most {Interlocked.Exchange(ref heap, 0) / 1048576} MB");
+            return result;
+        }
 
         var path = Path.Combine(kit.DataFolder, "made-up.zip");
         var made = BigExport.Write(path, days);
@@ -645,14 +649,28 @@ public class SealedTests
         var upload = await Svc<ImportUploads>(kit).ReceiveAsync(owner.Id, file, Ct);
         var id = await Run(kit, owner, Svc<StartImport>(kit), new ImportUpload(upload.Value));
         var clock = Stopwatch.StartNew();
-        await Svc<ImportRound>(kit).RunAsync(Ct);
+        // the made-up days hold far more separate stretches of steps than a file of one person, so the bound on those is raised here: what is measured is the preview and the take near the bound of the items
+        var round = new ImportRound(Svc<NpgsqlDataSource>(kit), Svc<ImportFiles>(kit), new ImportLimits(MaxItems: days > 2190 ? 500_000 : 100_000), Svc<RowSeal>(kit), TimeProvider.System, Svc<ILogger<ImportRound>>(kit));
+        await round.RunAsync(Ct);
         Ms("read", clock, 0);
         clock.Restart();
         var view = Ms("preview", clock, await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(id)));
-        Assert.Equal(ImportStates.Ready, view.State);
+        Assert.True(view.State == ImportStates.Ready, $"{view.State} {view.Error}");
         clock.Restart();
         var taken = Ms("take", clock, await Run(kit, owner, Svc<TakeImport>(kit), new TakeRequest(id)));
         report.Add($"records {made.Records}, rows taken {taken.Values.Sum()}");
+
+        // the same file a second time: every item meets a row the person has
+        await using (var second = File.OpenRead(path))
+        {
+            var next = await Run(kit, owner, Svc<StartImport>(kit), new ImportUpload((await Svc<ImportUploads>(kit).ReceiveAsync(owner.Id, second, Ct)).Value));
+            await round.RunAsync(Ct);
+            clock.Restart();
+            var already = Ms("preview again", clock, await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(next)));
+            Assert.Equal(0, already.Kinds.Sum(k => k.New));
+            clock.Restart();
+            Ms("take again", clock, await Run(kit, owner, Svc<TakeImport>(kit), new TakeRequest(next)));
+        }
 
         await Run(kit, owner, Svc<SetGoal>(kit), new GoalInput("steps", "at_least", "8000"));
         await Run(kit, owner, Svc<SetGoal>(kit), new GoalInput("weight", "at_most", "72"));
@@ -693,7 +711,7 @@ public class SealedTests
         Ms($"seal {sealedRows} rows with vacuum", clock, 0);
         await sampling.CancelAsync();
         await sampler;
-        report.Add($"managed heap at most {heap / 1048576} MB, working set of the test process {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MB at most");
+        report.Add($"working set of the test process {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MB at most");
 
         var text = string.Join('\n', report);
         TestContext.Current.TestOutputHelper?.WriteLine(text);

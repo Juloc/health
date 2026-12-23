@@ -15,15 +15,7 @@ internal sealed record Match(Item Item, bool There, Guid? Back);
 /// </summary>
 internal static class Matching
 {
-    // the sealed part of an entry is opened only when its kind and minute meet an item: the value then decides
-    private sealed record Row(Guid Id, string Kind, DateTimeOffset At, string? Key, bool Revivable, string? Sealed = null, decimal Value = 0, decimal? Value2 = null)
-    {
-        public bool Holds(Item item, RowSeal seal, Guid person)
-        {
-            if (Sealed is null) return Value == item.Value && Value2 == item.Value2;
-            return seal.Open<EntryPart>(Bindings.Entry(person, Id), Sealed) is { } part && part.Value == item.Value && part.Value2 == item.Value2;       // one that cannot be opened is not "the same"
-        }
-    }
+    private sealed record Row(Guid Id, string Kind, DateTimeOffset At, string? Key, bool Revivable);
 
     private static long Minute(DateTimeOffset at) => at.UtcTicks / TimeSpan.TicksPerMinute;
 
@@ -42,13 +34,8 @@ internal static class Matching
             return new Row(r.GetGuid(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2), r.IsDBNull(3) ? null : r.GetString(3), deleted is not null && deleted == Time(5) && !r.GetBoolean(6));
         }
 
-        static Row Valued(NpgsqlDataReader r) => Read(r) with
-        {
-            Sealed = r.IsDBNull(7) ? null : r.GetString(7), Value = r.IsDBNull(8) ? 0 : r.GetDecimal(8), Value2 = r.IsDBNull(9) ? null : r.GetDecimal(9),
-        };
-
         object?[] args = [person, keys, from, to];
-        var entries = await sql.QueryAsync("select id, kind, at, external_key, deleted_at, undone_at, edited, sealed, value, value2 from entries where user_id = $1 and (external_key = any($2) or at between $3 and $4)", Valued, ct, args);
+        var entries = await sql.QueryAsync("select id, kind, at, external_key, deleted_at, undone_at, edited from entries where user_id = $1 and (external_key = any($2) or at between $3 and $4)", Read, ct, args);
         var workouts = await sql.QueryAsync("select id, type, started_at, external_key, deleted_at, undone_at, edited from workouts where user_id = $1 and (external_key = any($2) or started_at between $3 and $4)", Read, ct, args);
         var gone = (await sql.QueryAsync("select external_key from import_gone where user_id = $1 and external_key = any($2)", static r => r.GetString(0), ct, person, keys)).ToHashSet(StringComparer.Ordinal);
 
@@ -56,12 +43,21 @@ internal static class Matching
         var values = entries.Where(r => !r.Revivable).ToLookup(r => (r.Kind, Minute(r.At)));
         var trainings = workouts.Where(r => !r.Revivable).ToLookup(r => (r.Kind, Minute(r.At)));
 
+        // a single value is the same only when the number is too; the number is sealed, so it is fetched only for the rows whose kind and minute meet an item no identity has answered
+        bool Compared(Item i) => !byKey.ContainsKey(i.Key) && !gone.Contains(i.Key) && i.Kind != Item.Workout && Kinds.Find(i.Kind)!.PerDay == false;
+        var meet = items.Where(Compared).SelectMany(i => values[(i.Kind, Minute(i.At))]).Select(r => r.Id).Distinct().ToArray();
+        var numbers = new Dictionary<Guid, EntryPart>();
+        if (meet.Length > 0)
+            foreach (var (id, part) in await sql.QueryAsync("select id, sealed, value, value2 from entries where user_id = $1 and id = any($2)",
+                r => (r.GetGuid(0), seal.Read(r, 1, Bindings.Entry(person, r.GetGuid(0)), static r => new EntryPart(r.GetDecimal(2), r.IsDBNull(3) ? null : r.GetDecimal(3)))), ct, person, meet))
+                if (part is not null) numbers[id] = part;       // one that cannot be opened is not "the same"
+
         return [.. items.Select(i =>
         {
             if (byKey.TryGetValue(i.Key, out var same)) return same.Revivable ? new Match(i, false, same.Id) : new Match(i, true, null);
             var there = gone.Contains(i.Key) || (i.Kind == Item.Workout
                 ? trainings[(i.Type!, Minute(i.At))].Any()
-                : Kinds.Find(i.Kind)!.PerDay == false && values[(i.Kind, Minute(i.At))].Any(r => r.Holds(i, seal, person)));
+                : Compared(i) && values[(i.Kind, Minute(i.At))].Any(r => numbers.TryGetValue(r.Id, out var p) && p.Value == i.Value && p.Value2 == i.Value2));
             return new Match(i, there, null);
         })];
     }

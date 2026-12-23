@@ -40,17 +40,16 @@ public sealed class TakeImport(RowSeal seal, TimeProvider? clock = null) : Servi
             var mine = taken.Where(m => (m.Item.Kind == Item.Workout) == training).ToList();
             var back = mine.Where(m => m.Back is not null).ToList();
             var added = mine.Where(m => m.Back is null).ToList();
-            if (back.Count > 0)
+            foreach (var part in back.Chunk(Staging.WriteBatch))
             {
                 var (table, set) = training ? ("workouts", "started_at = t.at, day = t.day, minutes = null, distance_m = null") : ("entries", "at = t.at, day = t.day, value = null, value2 = null");
                 await c.Tx.ExecAsync($"""
                     update {table} r set deleted_at = null, undone_at = null, import_id = $1, source_name = null, sealed = t.sealed, {set}, updated_at = now(), updated_by = $2
                     from unnest($3::uuid[], $4::timestamptz[], $5::date[], $6::text[]) as t(id, at, day, sealed)
                     where r.id = t.id and r.user_id = $2
-                    """, c.Ct, id, c.UserId, back.Select(m => m.Back!.Value).ToArray(), back.Select(m => m.Item.At.ToUniversalTime()).ToArray(), back.Select(m => m.Item.Day).ToArray(),
-                    back.Select(m => Sealed(c.UserId, m.Back!.Value, m.Item)).ToArray());
+                    """, c.Ct, id, c.UserId, part.Select(m => m.Back!.Value).ToArray(), part.Select(m => m.Item.At.ToUniversalTime()).ToArray(), part.Select(m => m.Item.Day).ToArray(),
+                    part.Select(m => Sealed(c.UserId, m.Back!.Value, m.Item)).ToArray());
             }
-            if (added.Count == 0) continue;
             var insert = training
                 ? """
                   insert into workouts (id, user_id, type, started_at, day, sealed, source, external_key, import_id, created_by, updated_by)
@@ -60,12 +59,15 @@ public sealed class TakeImport(RowSeal seal, TimeProvider? clock = null) : Servi
                   insert into entries (id, user_id, kind, at, day, sealed, source, external_key, import_id, created_by, updated_by)
                   select t.id, $2, t.kind, t.at, t.day, t.sealed, 'apple', t.key, $1, $2, $2
                   """;
-            var ids = added.Select(_ => Ids.New()).ToArray();
-            await c.Tx.ExecAsync($"""
-                {insert}
-                from unnest($3::uuid[], $4::text[], $5::text[], $6::timestamptz[], $7::date[], $8::text[], $9::text[]) as t(id, kind, type, at, day, sealed, key)
-                """, c.Ct, id, c.UserId, ids, added.Select(m => m.Item.Kind).ToArray(), added.Select(m => m.Item.Type).ToArray(),
-                added.Select(m => m.Item.At.ToUniversalTime()).ToArray(), added.Select(m => m.Item.Day).ToArray(), added.Select((m, i) => Sealed(c.UserId, ids[i], m.Item)).ToArray(), added.Select(m => m.Item.Key).ToArray());
+            foreach (var part in added.Chunk(Staging.WriteBatch))
+            {
+                var ids = part.Select(_ => Ids.New()).ToArray();
+                await c.Tx.ExecAsync($"""
+                    {insert}
+                    from unnest($3::uuid[], $4::text[], $5::text[], $6::timestamptz[], $7::date[], $8::text[], $9::text[]) as t(id, kind, type, at, day, sealed, key)
+                    """, c.Ct, id, c.UserId, ids, part.Select(m => m.Item.Kind).ToArray(), part.Select(m => m.Item.Type).ToArray(),
+                    part.Select(m => m.Item.At.ToUniversalTime()).ToArray(), part.Select(m => m.Item.Day).ToArray(), part.Select((m, i) => Sealed(c.UserId, ids[i], m.Item)).ToArray(), part.Select(m => m.Item.Key).ToArray());
+            }
         }
 
         var counts = new SortedDictionary<string, int>(taken.GroupBy(m => m.Item.Kind).ToDictionary(g => g.Key, g => g.Count()), StringComparer.Ordinal);
