@@ -70,7 +70,7 @@ public sealed class ImportPage(ReadImport read, TakeImport take, CancelImport ca
                 page.Add(new ActionBar(null, null,
                 [
                     .. fresh > 0 ? (IComponent[])[new Button("import.take", ButtonKind.Primary) { IconName = Ic.Check, FormId = FormId, Name = "do", Value = "take" }] : [],
-                    new Button("import.discard", ButtonKind.Quiet) { IconName = Ic.Trash, FormId = FormId, Name = "do", Value = "discard" },
+                    new Button("import.discard", ButtonKind.QuietDanger) { IconName = Ic.Trash, FormId = FormId, Name = "do", Value = "discard" },
                 ]) { Pill = true });
                 return;
             case ImportStates.Taken:
