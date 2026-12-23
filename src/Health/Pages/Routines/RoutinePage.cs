@@ -42,7 +42,7 @@ public sealed class RoutinePage(ReadRoutine read, ReadRoutineDays days, Zones zo
 
         var monday = Week.Monday(_today);
         var strip = new WeekStrip("routine.week", [.. Enumerable.Range(0, 7).Select(monday.AddDays)
-            .Select(d => new StripDay(new DayHead(Week.Weekday(d), d.Day, d == _today), _done.Contains(d) ? 1 : 0))]);
+            .Select(d => new StripDay(new DayHead(Week.Weekday(d), d.Day, d == _today), 0) { Done = _done.Contains(d) })]);
 
         var year = ISOWeek.GetYear(_today.ToDateTime(default));
         var weeks = new int[ISOWeek.GetWeeksInYear(year)];

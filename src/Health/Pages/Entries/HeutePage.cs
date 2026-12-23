@@ -9,7 +9,7 @@ using Health.Workouts;
 namespace Health.Entries;
 
 /// <summary>
-/// Heute, the start page: the card "Körper" with the newest value of each kind the person has, a small line of the last seven beside it and the value at the right (<see cref="RowList"/> and <see cref="ListRow"/> of the base kit); a row leads to the
+/// Heute, the start page: the card "Körper" with the newest value of each kind the person has, a small line of the last seven between the words and the value (where the row is wide enough) and the value at the right (<see cref="RowList"/> and <see cref="ListRow"/> of the base kit); a row leads to the
 /// list of its kind. Under it the quiet line that says only the person sees these values, and the actions "New value" and "New routine". The card "Routinen" (<see cref="RoutineCard"/>) with the card "Medikamente" under it (<see cref="MedicineCard"/>, only with a medicine) stands beside the goals (under them on a phone), the values beside both when there is room. Nothing here but the person's own rows: <see cref="ReadToday"/> names the owner (DATA-03). With no entry yet the card is an empty
 /// state with the first step. Before it, only when the person has a goal for steps, water or training, the card "Ziele heute" with a ring for each (training: the minutes of this week). One service call, five trips and the session with the shell: the budget says six. No value is ever part of the title or of an address (docs/PLAN.md, "Privacy").
 /// </summary>
@@ -45,7 +45,7 @@ public sealed class HeutePage(ReadToday read, Zones zones, TimeProvider? clock =
     }
 
     private static IComponent Row(KindToday t) =>
-        new ListRow(Readings.Tile(t.Kind), new T(t.Kind.NameKey), Readings.Sub(t.Latest), new Readings.Value(t.Kind, t.Latest)) { Href = "/kind/" + t.Kind.Key, Extra = t.Recent.Count == 0 ? [] : [new Spark(t.Recent) { Min = null, Cat = t.Kind.Cat }] };
+        new ListRow(Readings.Tile(t.Kind), new T(t.Kind.NameKey), Readings.Sub(t.Latest), new Readings.Value(t.Kind, t.Latest)) { Href = "/kind/" + t.Kind.Key, Mid = t.Recent.Count == 0 ? null : new Spark(t.Recent) { Min = null, Cat = t.Kind.Cat } };
 
     private static TrioItem Goal(GoalToday goal)
     {

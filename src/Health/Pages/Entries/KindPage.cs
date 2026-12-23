@@ -57,7 +57,7 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
         var chooser = new SpanChooser(path, _span) { Spans = ReadTrend.Offered };
         // the change is drawn in the good colour only when there is a goal and it moved towards it; else it stands like the other numbers, never in a warning colour
         var closer = !kind.PerDay && _trend is { Goal: { Unreadable: false } goal, Latest: { } latest, Change: { } by } && Shown(kind, by) != 0m && goal.Closer(latest, by, _trend.Latest2, _trend.Change2);
-        var card = _trend.Points.Count == 0 ? new Card(null, head, chooser) : new Card(null, head, chooser, closer ? new TonedNumbers(kind, _trend) : new NumberTrio(Numbers(kind)));
+        var card = _trend.Points.Count == 0 ? new Card(null, head, chooser) : new Card(null, head, chooser, new NumberTrio(Numbers(kind, closer)));
         IComponent days = _entries.Items.Count == 0
             ? new Card(null, new EmptyState(Ic.Activity, "kind.empty", "kind.empty_text"))
             : KindDays.List(kind, _entries, _today, _canWrite, _trend.Span, _older);
@@ -66,7 +66,7 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
         page.Add(new MainSide([card, Course(kind)], [days]));
     }
 
-    private TrioItem[] Numbers(Kind kind) => kind.PerDay
+    private TrioItem[] Numbers(Kind kind, bool closer) => kind.PerDay
         ?
         [
             new(new Amount(kind, _trend.Today, null), new T("trend.today")),
@@ -76,7 +76,7 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
         :
         [
             new(new Amount(kind, _trend.Latest, _trend.Latest2), new T("trend.latest")),
-            new(new Amount(kind, _trend.Change, _trend.Change2, signed: true), new T("trend.change." + _trend.Span)),
+            new(new Amount(kind, _trend.Change, _trend.Change2, signed: true), new T("trend.change." + _trend.Span)) { Tone = closer ? "ok" : null, ToneWords = closer ? new T("trend.closer") : null },
             new(new Amount(kind, _trend.Average, _trend.Average2), new T("trend.average")),
         ];
 
@@ -142,38 +142,5 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
             h.Text(rounded > 0 ? "+" : rounded < 0 ? "−" : "±");
             Readings.Number(ref h, kind, Math.Abs(number), null);
         }
-    }
-
-    /// <summary>
-    /// The same three numbers with the change in the good colour: the base's number strip, whose change mark is the one part that carries a tone for a number. The middle box holds only that mark (the zero-width space keeps the
-    /// box as high as its neighbours).
-    /// </summary>
-    private sealed class TonedNumbers(Kind kind, Trend trend) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            var latest = Words(ref h, trend.Latest!.Value, trend.Latest2);
-            var average = Words(ref h, trend.Average!.Value, trend.Average2);
-            var first = trend.Change!.Value;
-            var change = Signed(ref h, first) + (trend.Change2 is { } second ? "/" + Signed(ref h, second) : "");
-            new NumberStrip("trend.numbers",
-                new NumberBox(kind.Icon, latest, "trend.latest"),
-                new NumberBox(kind.Icon, "\u200B", "trend.change." + trend.Span) { Change = new NumberChange(change, first < 0m ? ChangeDirection.Down : ChangeDirection.Up, "ok") },
-                new NumberBox(kind.Icon, average, "trend.average")).Write(ref h);
-        }
-
-        private string Words(ref Html h, decimal value, decimal? value2)
-        {
-            var one = One(ref h, value);
-            return value2 is { } second ? one + "/" + One(ref h, second) : one;
-        }
-
-        private string Signed(ref Html h, decimal number)
-        {
-            var rounded = Shown(kind, number);
-            return (rounded > 0 ? "+" : rounded < 0 ? "−" : "±") + One(ref h, Math.Abs(number));
-        }
-
-        private string One(ref Html h, decimal number) => kind.AsClock ? Kinds.Clock(number) : Fmt.Number(ref h, (double)number, kind.Decimals);
     }
 }

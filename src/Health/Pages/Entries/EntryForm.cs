@@ -13,7 +13,7 @@ internal static class EntryForm
     {
         if (kind is null)
         {
-            yield return new FormSelect("kind", "entry.field.kind", f, [.. Kinds.All.Select(k => new Choice(k.Key, k.NameKey))], start);
+            yield return new ChoiceTiles("kind", "entry.field.kind", f, [.. Kinds.All.Select(k => new Tile(k.Key, k.NameKey) { Icon = k.Icon, Cat = k.Cat })], start);
             // training is not a value of the body and has its own dialog: a link there, beside the choice of the kinds
             yield return new LinkButton("/training/new?return=%2F", "workout.instead", ButtonKind.Quiet) { IconName = Ic.Activity, Dialog = true };
         }

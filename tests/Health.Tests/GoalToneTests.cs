@@ -45,7 +45,7 @@ public class GoalToneTests
 
         var html = await (await kit.Client.SendAsync(kit.Get("/kind/weight", person.Session), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(good, html.Contains("number-change down ok", StringComparison.Ordinal));
-        Assert.DoesNotContain("number-change down danger", html);
+        Assert.Equal(good, html.Contains("<b class=\"tone-ok\">", StringComparison.Ordinal));
+        Assert.DoesNotContain("tone-danger", html);
     }
 }
