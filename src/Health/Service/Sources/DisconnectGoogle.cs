@@ -1,3 +1,4 @@
+using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Service;
@@ -14,11 +15,11 @@ public sealed record GoogleDisconnect(string Values);
 public sealed record GoogleDisconnected(int Binned);
 
 /// <summary>
-/// Takes the person's Google connection back. The fetched values stay or go to the bin, as asked; then the base forgets the tokens (and has Google revoke them, unless the client is the hub's, which other apps share). A running fetch loses its
-/// lease first, so it writes nothing after this. Taking a right away is allowed for the AI; it asks every time.
+/// Takes the person's Google connection back. In ONE transaction the fetched values stay or go to the bin, as asked, a running fetch loses its lease and the base forgets the tokens: the person is disconnected with all of it or with none.
+/// Only after that Google is told to revoke the token (never with the hub's client, which other apps share); when Google does not answer, the base tries again and the connection stays gone. Taking a right away is allowed for the AI; it asks every time.
 /// </summary>
 [Tool]
-public sealed class DisconnectGoogle(OutsideConnect connect, OutsideRegistry registry, NpgsqlDataSource db, TimeProvider? clock = null) : Service<GoogleDisconnect, GoogleDisconnected>
+public sealed class DisconnectGoogle(OutsideStore store, OutsideClientResolver clients, OutsideRevoker revoker, AuditStore audit, NpgsqlDataSource db, ILogger<DisconnectGoogle> log, TimeProvider? clock = null) : Service<GoogleDisconnect, GoogleDisconnected>
 {
     public const string Keep = "keep", ToBin = "bin";
 
@@ -35,22 +36,27 @@ public sealed class DisconnectGoogle(OutsideConnect connect, OutsideRegistry reg
             return Error.Conflict("google.not_connected", "Google Health is not connected.");
         var bin = c.In.Values == ToBin;
         var binned = 0;
+        // whose client the connection is on, before it is forgotten: the hub's is not revoked from here
+        await clients.LearnHubClientAsync(GoogleState.Provider, c.Ct);
         await using (var tx = await SqlTx.BeginAsync(db, c.Ct))
         {
-            // not before an hour from now: between this and the disconnect below no new fetch starts
             await tx.ExecAsync("insert into google_sync (user_id, next_run_at) values ($1, $2) on conflict (user_id) do nothing", c.Ct, person, now);
+            // first the row of the sync, as a fetch at work locks it first too
             await tx.ExecAsync("""
                 update google_sync set lease = null, lease_until = null, next_run_at = $2, last_error = null, fail_streak = 0, first_day = null, back_to = null, last_ok_at = null, told_reconnect = false,
-                  binned_at = case when $3 then $4 else binned_at end
+                  binned_at = case when $3 then $2 else binned_at end
                 where user_id = $1
-                """, c.Ct, person, now.AddHours(1), bin, now);
+                """, c.Ct, person, now, bin);
             if (bin)
                 foreach (var table in new[] { "entries", "workouts" })
                     binned += await tx.ExecAsync($"update {table} set deleted_at = $2, undone_at = $2, updated_by = $1 where user_id = $1 and source = 'google' and deleted_at is null and not edited", c.Ct, person, now);
             await tx.ExecAsync("delete from google_runs where user_id = $1", c.Ct, person);
+            if (await store.ForgetAsync(tx, person, GoogleState.Provider, c.Ct))
+                await audit.AddAsync(tx, c.Caller.Name, "outside.disconnect", c.Client.Address, $"provider={GoogleState.Provider}", c.Ct);
             await tx.CommitAsync(c.Ct);
         }
-        await connect.DisconnectAsync(c.Caller, registry.Find(GoogleState.Provider)!, c.Client, c.Ct);
+        try { await revoker.TryRunDueAsync(person, c.Ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("Google could not be told to revoke a token yet ({Type}).", e.GetType().Name); }          // the base's queue tries again
         return new GoogleDisconnected(binned);
     }
 }

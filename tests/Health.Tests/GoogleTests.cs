@@ -629,6 +629,25 @@ public class GoogleTests
     }
 
     [Fact]
+    public async Task A_disconnect_happens_whole_or_not_at_all()
+    {
+        await using var w = await ConnectedAsync();
+        await w.RunAsync();
+        await w.ExecAsync("create function no_forget() returns trigger language plpgsql as $$ begin raise exception 'made-up failure'; end $$");
+        await w.ExecAsync("create trigger no_forget before delete on outside_accounts for each row execute function no_forget()");
+
+        await Assert.ThrowsAnyAsync<Exception>(() => RunAsync(w.Kit, w.Anna, Svc<DisconnectGoogle>(w.Kit), new GoogleDisconnect("bin")));
+        Assert.Equal(1, await w.CountAsync("select count(*) from outside_accounts"));
+        Assert.Equal(2, await LiveAsync(w, "steps"));        // nothing went to the bin while the connection stays
+
+        await w.ExecAsync("drop trigger no_forget on outside_accounts");
+        w.OAuth.FailRevoke = 500;                            // Google not answering does not bring the connection back
+        Assert.True((await RunAsync(w.Kit, w.Anna, Svc<DisconnectGoogle>(w.Kit), new GoogleDisconnect("bin"))).Ok);
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_accounts"));
+        Assert.Equal(0, await LiveAsync(w, "steps"));
+    }
+
+    [Fact]
     public async Task The_requests_of_a_person_are_at_most_two_a_second()
     {
         var limits = new GoogleHealthLimits();
