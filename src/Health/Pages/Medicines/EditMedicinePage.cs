@@ -34,7 +34,7 @@ public sealed class EditMedicinePage(ReadMedication read, UpdateMedication updat
     {
         var here = "/medikamente/" + _medicine.Id.ToString("D");
         page.Title("medicine.edit").Place("/medikamente").AddDialog(new FormDialog<Medicine>("medicine.edit", here, "/medikamente", _medicine,
-            m => [.. MedicineForm.Fields(Form, m), new FormCheck("active", "medicine.field.active", Form, m.Active)])
+            m => [.. MedicineForm.Fields(Form, m), new FormCheck("active", "medicine.field.active", Form, m.Active), new MadeLine(m.CreatedAt, m.UpdatedAt)])
         {
             SubmitKey = "entry.save",
             FormId = "dialog-form",

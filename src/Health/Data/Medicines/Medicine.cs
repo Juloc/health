@@ -7,6 +7,11 @@ namespace Health.Medicines;
 /// <summary>One medicine of a person. <see cref="Days"/> are the weekdays it is due on (1 is Monday; all seven is daily), <see cref="Times"/> the slots of a day in minutes after midnight, ascending.</summary>
 public sealed record Medicine(Guid Id, string Name, string Dose, int[] Days, int[] Times, DateOnly? From, DateOnly? To, bool Active, string Note)
 {
+    /// <summary>When it was made and last changed; read only for one medicine (the dialog that changes it).</summary>
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset UpdatedAt { get; init; }
+
     /// <summary>Whether it is due at all on this day: not paused, inside from and to, on this weekday.</summary>
     public bool DueOn(DateOnly day) => Active && PlannedOn(day);
 

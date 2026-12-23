@@ -16,12 +16,12 @@ public sealed record WorkoutChange(Guid Id, string? Type = null, string? Minutes
 
 /// <summary>
 /// Changes one of the person's training; what is not given stays. It is read first (the statement names the owner and leaves out the bin, DATA-03), the merged input then checks itself like a new one (FORM-02). Each change counts the version up.
-/// No undo of its own (the base's undo works from an id alone, which cannot hold the old values).
+/// It overwrites what was there and keeps no earlier state (the base's undo takes an id alone, which cannot hold the old values), so a tool call of it always asks.
 /// </summary>
 [Tool]
 public sealed class UpdateWorkout(Zones zones) : Service<WorkoutChange, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write);
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<WorkoutChange> c)
     {

@@ -20,6 +20,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Medicines with dose, times, weekdays, from and to, and a pause; "Medikamente" with today's intakes to tick or skip, a card on "Heute", delete with "Undo", and a reminder at each time that names no medicine, dose or time. An AI can list, add, change, delete and record intakes; deleting asks first. The menu has "Medikamente" after "Training".
 - The chart of a kind shows the goal as a named line; weight, sleep, pulse, blood pressure and mood keep the scale close to the values, steps and water start at zero.
 - "Sources" (in the settings and in the menu of "Heute" and "Verlauf"): where each value comes from, and the values that came in last. Upload the export file of Apple Health there (weight, resting pulse, blood pressure, steps, water, sleep and training): you see what is new, choose the kinds, take them over without doubles and can take a whole import back within 30 days. Entries say "by hand" or "Apple file" and the device. For steps and water one source counts per day: entered by hand before imported. An AI can show an import and take it back (asks first).
+- An AI's change to a value, training, medicine, routine or goal now always asks, because the old state is not kept. An AI can bring a routine or a medicine back from the bin, and its view of today also holds goals, routines and medicines.
+- "New value" shows day and time side by side and leads to "New training". The dialogs that change something say when it was made and changed.
+- The change on the page of a kind is green when the value came closer to the goal.
+- On a wide screen "Routinen" and "Medikamente" use two columns.
 
 ## 0.1.0
 

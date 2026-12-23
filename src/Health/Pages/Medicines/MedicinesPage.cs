@@ -31,10 +31,12 @@ public sealed class MedicinesPage(ListMedications list, Zones zones, TimeProvide
             page.Add(new Card(null, new EmptyState("pill", "medicine.none", _canWrite ? "medicine.none_text" : null)));
             return;
         }
-        page.Add(new Card("today.title", new SwapPart(TodayIntakes.Part, new TodayIntakes(_medicines, _day, _canWrite))));
-        page.Add(new Card("medicine.list", new RowList(_medicines.Select(m => (IComponent)new ListRow(new Lead("pill"), new Text(m.Name), new MedicineLine(m))
+        // on a wide screen today stands at the left and the list at the right; on a phone one under the other
+        var today = new Card("today.title", new SwapPart(TodayIntakes.Part, new TodayIntakes(_medicines, _day, _canWrite)));
+        var all = new Card("medicine.list", new RowList(_medicines.Select(m => (IComponent)new ListRow(new Lead("pill"), new Text(m.Name), new MedicineLine(m))
         {
             Href = _canWrite ? "/medikamente/" + m.Id.ToString("D") : null,
-        }))) { Flush = true });
+        }))) { Flush = true };
+        page.Add(new PanelRow((1, today), (1, all)));
     }
 }

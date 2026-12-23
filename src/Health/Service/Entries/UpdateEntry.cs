@@ -14,12 +14,12 @@ public sealed record EntryChange(Guid Id, string? Value = null, string? Value2 =
 
 /// <summary>
 /// Changes the value, the time or the note of one of the person's entries; what is not given stays. The kind never changes (a weight does not become a pulse): the person deletes and adds. The entry is read first (the statement names the owner and
-/// leaves out the bin, DATA-03), so another person's entry and one that is gone are not found; the merged input then checks itself like a new one (FORM-02). No undo of its own (the base's undo works from an id alone, which cannot hold the old values).
+/// leaves out the bin, DATA-03), so another person's entry and one that is gone are not found; the merged input then checks itself like a new one (FORM-02). It overwrites what was there and keeps no earlier state (the base's undo takes an id alone, which cannot hold the old values), so a tool call of it always asks.
 /// </summary>
 [Tool]
 public sealed class UpdateEntry(Zones zones) : Service<EntryChange, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write);
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<EntryChange> c)
     {

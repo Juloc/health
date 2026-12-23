@@ -11,13 +11,14 @@ internal static class RoutineCard
 {
     public const string Part = "routines";
 
-    public static IComponent Of(IReadOnlyList<RoutineToday> routines, DateOnly today, bool canWrite)
+    /// <param name="due">The routines due today.</param>
+    /// <param name="any">The person has a routine at all.</param>
+    public static IComponent Of(IReadOnlyList<RoutineToday> due, bool any, DateOnly today, bool canWrite)
     {
-        if (routines.Count == 0)
+        if (!any)
             return new Card("routine.title", canWrite
                 ? [new QuietLine(Ic.Info, new T("routine.none")), new LinkButton("/routines/new", "routine.add", ButtonKind.Quiet) { IconName = Ic.Plus, Dialog = true }]
                 : [new QuietLine(Ic.Info, new T("routine.none"))]);
-        var due = routines.Where(r => r.DueToday).ToList();
         IComponent body = due.Count == 0
             ? new QuietLine(Ic.Info, new T("routine.nothing_due"))
             : new El(Tag.Div, [.. due.Select(r => Row(r, today, canWrite))]).Class("stack");

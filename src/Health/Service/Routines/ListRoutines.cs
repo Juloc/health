@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Health.Entries;
 
@@ -12,16 +13,19 @@ public sealed class ListRoutines(Zones zones, TimeProvider? clock = null) : Serv
 {
     public override ServiceInfo Info => new(Op.Read, Perms.Read);
 
-    protected override async ValueTask<Result<IReadOnlyList<RoutineToday>>> Run(Call<None> c)
+    protected override async ValueTask<Result<IReadOnlyList<RoutineToday>>> Run(Call<None> c) =>
+        await LoadAsync(c.Sql, c.UserId, Days.Today(zones.For(c.Caller), clock), c.Ct);
+
+    /// <summary>The person's routines as they stand on <paramref name="today"/>, also for <see cref="ReadToday"/>.</summary>
+    internal static async Task<List<RoutineToday>> LoadAsync(ISqlRead sql, Guid user, DateOnly today, CancellationToken ct)
     {
-        var today = Days.Today(zones.For(c.Caller), clock);
         var monday = Week.Monday(today);
-        var rows = await c.Sql.QueryAsync("""
+        var rows = await sql.QueryAsync("""
             select r.id, r.name, r.weekdays, r.per_week, r.active,
               exists (select 1 from routine_days d where d.routine_id = r.id and d.user_id = $1 and d.day = $2::date),
               (select count(*)::int from routine_days d where d.routine_id = r.id and d.user_id = $1 and d.day between $3::date and $4::date)
             from routines r where r.user_id = $1 and r.deleted_at is null order by r.position, r.created_at, r.id
-            """, static r => (Routine: RoutineColumns.Row(r), Done: r.GetBoolean(5), Count: r.GetInt32(6)), c.Ct, c.UserId, today, monday, monday.AddDays(6));
+            """, static r => (Routine: RoutineColumns.Row(r), Done: r.GetBoolean(5), Count: r.GetInt32(6)), ct, user, today, monday, monday.AddDays(6));
         var weekday = Week.Weekday(today);
         return rows.Select(x =>
         {

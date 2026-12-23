@@ -85,5 +85,9 @@ public sealed record KindToday(Kind Kind, EntryRow Latest, IReadOnlyList<double>
 /// <summary>Today's training (newest first), the minutes of this week and the weekly goal in minutes (null: none set).</summary>
 public sealed record TrainingToday(IReadOnlyList<Health.Workouts.Workout> Workouts, int WeekMinutes, int? GoalMinutes);
 
-/// <summary>What Heute and read_today answer: the latest value of each kind and today's training.</summary>
-public sealed record TodayView(IReadOnlyList<KindToday> Values, TrainingToday Training);
+/// <summary>
+/// What Heute and read_today answer: the latest value of each kind, today's training, the goals (with today's sum for those counted per day), the routines due today and the medicines with an intake today.
+/// <see cref="HasRoutines"/> and <see cref="HasMedicines"/> say whether the person has any at all, also when none is due today.
+/// </summary>
+public sealed record TodayView(IReadOnlyList<KindToday> Values, TrainingToday Training, IReadOnlyList<Health.Goals.GoalToday> Goals,
+    IReadOnlyList<Health.Routines.RoutineToday> Routines, bool HasRoutines, IReadOnlyList<Health.Medicines.MedicationView> Medicines, bool HasMedicines);

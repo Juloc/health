@@ -4,11 +4,11 @@ using Health.Entries;
 
 namespace Health.Goals;
 
-/// <summary>Sets the person's goal for a kind, or changes it: one goal per person and kind. The input checks itself first (FORM-02); the row is the person's own (DATA-03: the key holds the owner).</summary>
+/// <summary>Sets the person's goal for a kind, or changes it: one goal per person and kind. The input checks itself first (FORM-02); the row is the person's own (DATA-03: the key holds the owner). A change overwrites the old target and keeps none, so a tool call of it always asks.</summary>
 [Tool]
 public sealed class SetGoal : Service<GoalInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write);
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
 
     protected override Error? Validate(GoalInput input) => input.Clean().Check.Error;
 

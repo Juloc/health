@@ -20,11 +20,6 @@ insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, 
   ('00000000-0000-7000-8000-0000000000a2', 'noor', '', '', true, array['viewer'], 'blocked'),
   ('00000000-0000-7000-8000-0000000000a3', 'omar', '', '', false, array['member'], 'invited');
 
--- Two connected apps for the list of connected apps (CONTRACT-03; the page exists only when the start app runs with --connect-demo): one live, one taken back. Made-up names and addresses; the key hashes are filler no key hashes to.
-insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, revoked_at) values
-  ('00000000-0000-7000-8000-0000000000c1', 'https://calendar.example', 'Calendar', 'https://calendar.example/connect/return', array['demo.read'], 'seed-filler-hash-not-a-key-1', now() - interval '3 days', null),
-  ('00000000-0000-7000-8000-0000000000c2', 'https://notes.example', 'Notes', 'https://notes.example/connect/return', array['demo.read'], null, now() - interval '9 days', now() - interval '2 days');
-
 -- What this app is connected to (CONTRACT-03, the asking half; the page /settings/connect): the hub (with the sign-in client and the AI connection its connect made) and another app. Made-up names and addresses; no key (the hub's key is the hub's setting).
 insert into app_connections (id, origin, kind, name, base_url, key_sealed, scopes, app_id, signin_issuer, ai_base, linked_at) values
   ('00000000-0000-7000-8000-0000000000d1', 'https://hub.example', 'hub', 'hub.example', 'https://hub.example', null, array['ai', 'signin'], 'app-seed-1', 'https://hub.example', 'https://ai.example', now() - interval '2 days'),
@@ -51,11 +46,11 @@ from (select id from users order by created_at limit 1) as u, (values
   ('notes', 'note.shared', 'A note was shared with you', '', null, 'info', interval '2 days', now() - interval '1 day')
 ) as t(app, kind, title, body, link, level, ago, read_at);
 
--- Goals of the first person, so Heute shows "Ziele heute" and the page of a kind its goal line. Made-up values.
+-- Goals of the first person, so Heute shows "Ziele heute" and the page of a kind its goal line; the weight rises towards its goal, so its change is drawn in the good colour. Made-up values.
 insert into goals (user_id, kind, direction, target, target2)
 select u.id, g.kind, g.direction, g.target, g.target2
 from (select id from users order by created_at limit 1) as u,
-  (values ('steps', 'at_least', 8000, null::numeric), ('water', 'at_least', 2, null), ('weight', 'at_most', 79, null), ('bp', 'around', 120, 80)) as g(kind, direction, target, target2);
+  (values ('steps', 'at_least', 8000, null::numeric), ('water', 'at_least', 2, null), ('weight', 'at_least', 85, null), ('bp', 'around', 120, 80)) as g(kind, direction, target, target2);
 
 -- Routines of the first person: a daily one ticked today, one on some weekdays with a long name that wraps on a phone, one per week, a paused one; some ticks of earlier days for the week strip and the year grid. Made-up names.
 insert into routines (id, user_id, name, weekdays, per_week, active, position)

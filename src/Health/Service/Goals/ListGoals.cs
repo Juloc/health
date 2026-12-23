@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Health.Entries;
 
@@ -21,13 +22,17 @@ public sealed class ListGoals(Zones zones, TimeProvider? clock = null) : Service
 {
     public override ServiceInfo Info => new(Op.Read, Perms.Read);
 
-    protected override async ValueTask<Result<IReadOnlyList<GoalToday>>> Run(Call<None> c)
+    protected override async ValueTask<Result<IReadOnlyList<GoalToday>>> Run(Call<None> c) =>
+        await LoadAsync(c.Sql, c.UserId, Days.Today(zones.For(c.Caller), clock), c.Ct);
+
+    /// <summary>The person's goals with today's sums, also for <see cref="ReadToday"/>.</summary>
+    internal static async Task<List<GoalToday>> LoadAsync(ISqlRead sql, Guid user, DateOnly today, CancellationToken ct)
     {
-        var rows = await c.Sql.QueryAsync($"""
+        var rows = await sql.QueryAsync($"""
             select g.kind, g.direction, g.target, g.target2,
               coalesce((select sum(e.value) from entries e where e.user_id = $1 and e.kind = g.kind and e.day = $2::date and e.deleted_at is null and {DayRule.Counts("e")}), 0)
             from goals g where g.user_id = $1
-            """, static r => (Goal: GoalColumns.Row(r), Sum: r.GetDecimal(4)), c.Ct, c.UserId, Days.Today(zones.For(c.Caller), clock));
+            """, static r => (Goal: GoalColumns.Row(r), Sum: r.GetDecimal(4)), ct, user, today);
         var result = new List<GoalToday>();
         foreach (var kind in Kinds.All)
             foreach (var row in rows.Where(r => r.Goal.Kind == kind.Key))

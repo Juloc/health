@@ -1,5 +1,5 @@
 # What a model reads about the tools of Gesundheit (English only). One line per tool, one per argument.
-read_today = Shows the person's latest value of each kind, with the last seven values of that kind, today's training, the minutes of this week and the weekly goal of training.
+read_today = Shows the person's latest value of each kind, with the last seven values of that kind, the goals with today's sums, the routines due today, the medicines with today's intakes, today's training, the minutes of this week and the weekly goal of training.
 list_kinds = Lists the kinds of values the person can record, with unit and id.
 list_entries = Lists the person's values of one kind in a date range, newest first, one page at a time, with time, value, note and source.
 list_entries.kind = The id of the kind, as list_kinds gives it, for example weight.
@@ -117,3 +117,7 @@ read_import = Shows an import of an Apple Health export file: its state and, per
 read_import.id = The id of the import. Leave it out for the newest.
 undo_import = Moves everything one import brought to the bin, except what the person changed; only within 30 days.
 undo_import.id = The id of the import, as read_import gives it.
+restore_routine = Brings a routine back from the bin with its ticks.
+restore_routine.id = The id of the routine that was deleted.
+restore_medication = Brings a medicine back from the bin with its intakes.
+restore_medication.id = The id of the medicine that was deleted.

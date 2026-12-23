@@ -12,7 +12,8 @@ public sealed class ReadMedication : Service<Guid, Medicine>
 
     protected override async ValueTask<Result<Medicine>> Run(Call<Guid> c)
     {
-        var rows = await c.Sql.QueryAsync($"select {MedicineColumns.List} from medicines where id = $1 and user_id = $2 and deleted_at is null", MedicineColumns.Row, c.Ct, c.In, c.UserId);
+        var rows = await c.Sql.QueryAsync($"select {MedicineColumns.List}, created_at, updated_at from medicines where id = $1 and user_id = $2 and deleted_at is null",
+            static r => MedicineColumns.Row(r) with { CreatedAt = r.GetFieldValue<DateTimeOffset>(9), UpdatedAt = r.GetFieldValue<DateTimeOffset>(10) }, c.Ct, c.In, c.UserId);
         return rows.Count == 1 ? rows[0] : Error.NotFound();
     }
 }
