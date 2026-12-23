@@ -89,13 +89,16 @@ select m.id, m.user_id, current_date, 480, case when m.position = 1 then 'taken'
 
 -- The sources of the first person: values that came from a file (a device name each), a taken import that can still be taken back, a failed one and one that waits to be taken, with what it would bring. All made up.
 -- (A run that is still being read cannot stand in a seed: the worker takes it at once. SourcesTests covers that state.)
+-- The waiting one is dated behind the three newest, so "Quellen" is walked with its drop area while the page of that run is still walked too.
 insert into imports (id, user_id, file_kind, state, zone, started_at, finished_at, taken_at, counts, from_day, to_day, error)
-select i.id::uuid, u.id, 'apple', i.state, 'Europe/Berlin', now() - make_interval(days => i.age), now() - make_interval(days => i.age), case when i.state = 'taken' then now() - make_interval(days => i.age) end,
+select i.id::uuid, u.id, 'apple', i.state, 'Europe/Berlin', now() - make_interval(days => i.age), case when i.state = 'ready' then now() else now() - make_interval(days => i.age) end, case when i.state = 'taken' then now() - make_interval(days => i.age) end,
        case when i.state = 'taken' then '{"weight": 212, "steps": 1702, "sleep": 640}'::jsonb end, case when i.state = 'taken' then current_date - 2100 end, case when i.state = 'taken' then current_date end, i.error
 from (select id from users order by created_at limit 1) as u, (values
   ('00000000-0000-7000-8000-000000000a01', 'taken', 3, null::text),
-  ('00000000-0000-7000-8000-000000000a02', 'failed', 2, 'import.not_health'),
-  ('00000000-0000-7000-8000-000000000a03', 'ready', 0, null)
+  ('00000000-0000-7000-8000-000000000a02', 'failed', 4, 'import.not_health'),
+  ('00000000-0000-7000-8000-000000000a03', 'ready', 20, null),
+  ('00000000-0000-7000-8000-000000000a04', 'taken', 8, null),
+  ('00000000-0000-7000-8000-000000000a05', 'taken', 12, null)
 ) as i(id, state, age, error);
 insert into entries (id, user_id, kind, at, day, value, source, source_name, external_key, import_id)
 select gen_random_uuid(), u.id, v.kind, now() - make_interval(hours => v.hours), (now() - make_interval(hours => v.hours))::date, v.value, 'apple', v.device, 'seed-' || v.hours, '00000000-0000-7000-8000-000000000a01'

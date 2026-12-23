@@ -64,13 +64,13 @@ internal static class SourceText
 
     public static Avatar Tile(string kind, string? type) => Kinds.Find(kind) is { } k
         ? new Avatar { IconName = k.Icon, Cat = k.Cat, Square = true }
-        : WorkoutTypes.Find(type) is { } t ? new Avatar { IconName = t.Icon, Cat = t.Cat, Square = true } : new Avatar { IconName = Ic.Activity, Cat = 3, Square = true };
+        : WorkoutTypes.Find(type) is { } t ? new Avatar { IconName = t.Icon, Cat = t.Cat, Square = true } : new Avatar { IconName = "flame", Cat = 3, Square = true };
 
     public static Badge Source(string source) => source switch
     {
-        "google" => Badge.Info("source.google"),
-        "apple" => Badge.Neutral("source.apple"),
-        _ => Badge.No("source.hand"),
+        "google" => new Badge("source.google", BadgeKind.Info) { IconName = "cloud" },
+        "apple" => new Badge("source.apple", "accent") { IconName = "file" },
+        _ => new Badge("source.hand", BadgeKind.No) { IconName = Ic.Edit },
     };
 
     /// <summary>The sentence of an import that failed, by its stable code.</summary>

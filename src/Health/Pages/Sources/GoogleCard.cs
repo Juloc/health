@@ -4,7 +4,7 @@ namespace Health.Sources;
 
 /// <summary>
 /// The card "Google Health" in all its states: finishing a connect that came back from Google, not connected (with what is read said plainly BEFORE the button leads to Google), connect again, and connected (account, what is fetched, how far back,
-/// the next fetch, the last three, fetch now, the choice and disconnect). <paramref name="problem"/> is the code of a connect that did not work, from a fixed set of the app and the base.
+/// the next fetch, the last three, the choice and disconnect; "fetch now" is the main action of the page). <paramref name="problem"/> is the code of a connect that did not work, from a fixed set of the app and the base.
 /// </summary>
 internal sealed class GoogleCard(GoogleStatus google, bool canWrite, string? problem) : IComponent
 {
@@ -31,13 +31,13 @@ internal sealed class GoogleCard(GoogleStatus google, bool canWrite, string? pro
             {
                 if (google.LastError is { } error && problem is null) parts.Add(Notice.Warn(new Problem(error)));
                 parts.Add(new El(Tag.P, new T("google.text")));
-                parts.Add(new TextSteps(new T("google.step1"), new T("google.step2"), new T("google.step3")));
+                parts.Add(new RowList(StepRow(Ic.Phone, "google.step1"), StepRow(Ic.Globe, "google.step2"), StepRow(Ic.Check, "google.step3")));
             }
             if (canWrite)
             {
                 parts.Add(new El(Tag.P, new T("google.consent")));
                 parts.Add(new El(Tag.P, new LinkButton(Privacy, "google.privacy", ButtonKind.Quiet) { IconName = Ic.Lock }));
-                parts.Add(new Form(Connect, new Button(again ? "google.reconnect" : "google.connect", ButtonKind.Primary)));
+                parts.Add(new Form(Connect, new Button(again ? "google.reconnect" : "google.connect", ButtonKind.Primary) { IconName = Ic.Globe }));
                 if (again) parts.Add(new El(Tag.P, new LinkButton(Disconnect, "google.disconnect", ButtonKind.Quiet)));
             }
         }
@@ -46,15 +46,17 @@ internal sealed class GoogleCard(GoogleStatus google, bool canWrite, string? pro
             parts.Add(Notice.Info("google.binned"));
             parts.Add(new PostButton(Action, "google.restore") { Fields = [("do", "restore")], Mini = false, Kind = ButtonKind.Neutral, IconName = Ic.Refresh });
         }
-        var badge = connected ? google.ReadingFirstYear ? Badge.Wait("google.reading") : Badge.Ok("google.connected") : again ? Badge.Gone("google.again") : Badge.No("google.none");
-        new Card("google.title", [.. parts]) { Action = badge }.Write(ref h);
+        var badge = connected ? google.ReadingFirstYear ? Badge.Wait("google.reading") : Badge.Ok("google.connected") : again ? Badge.Gone("google.again") : new Badge("google.none", BadgeKind.No) { IconName = Ic.XCircle };
+        new Card("google.title", new El(Tag.Div, [.. parts]).Class("stack")) { Action = badge }.Write(ref h);
     }
+
+    private static ListRow StepRow(string icon, string key) => new(new Lead(icon), new T(key), new T(key + "_sub"));
 
     private void Connected(ref Html h, List<IComponent> parts)
     {
         var account = google.AccountEnd is { } end ? h.Plain("google.account").Replace("{end}", end, StringComparison.Ordinal) : h.Plain("google.title");
         var fetched = google.LastRunAt is { } at ? h.Plain("google.fetched").Replace("{when}", h.StampText(at), StringComparison.Ordinal) : h.Plain("google.not_yet");
-        parts.Add(new RowList(new ListRow(new Lead(Ic.Refresh), new Text(account), new Text(fetched))));
+        parts.Add(new RowList(new ListRow(new Lead(Ic.User), new Text(account), new Text(fetched))));
         if (google.Failed.Count > 0)
             parts.Add(Notice.Warn(new Text(h.Plain("google.kinds_failed").Replace("{kinds}", Names(ref h, google.Failed), StringComparison.Ordinal))));
         if (google.LastError is { } error) parts.Add(Notice.Warn(new Problem(error)));
@@ -74,7 +76,6 @@ internal sealed class GoogleCard(GoogleStatus google, bool canWrite, string? pro
         }
         if (!canWrite) return;
         parts.Add(new El(Tag.Div,
-            new PostButton(Action, "google.fetch") { Fields = [("do", "fetch")], Mini = false, Kind = ButtonKind.Neutral, IconName = Ic.Refresh },
             new LinkButton(Choice, "google.choose", ButtonKind.Neutral) { IconName = Ic.Sliders },
             new LinkButton(Disconnect, "google.disconnect", ButtonKind.Quiet)).Class("cluster"));
     }
