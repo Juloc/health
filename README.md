@@ -51,7 +51,7 @@ For anything but this machine, put a reverse proxy with HTTPS in front and set i
 
 ## Set up Google Health (once, by whoever runs the server)
 
-Gesundheit needs a Google client. With JulOS the hub's one client can be used; without it, or if you like your own:
+Gesundheit needs a Google client. With JulOS the hub's one client can be used: then do steps 2 to 4 in the Google project of that client and give Gesundheit the right "google" (Settings, Connect); steps 5 and 6 are not needed. Without JulOS, or with a client of its own:
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) with a private Google account and make a project (or use the family's one).
 2. Switch on the [Google Health API](https://console.cloud.google.com/apis/library/health.googleapis.com) for the project.
