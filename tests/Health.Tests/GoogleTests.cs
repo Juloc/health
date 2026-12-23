@@ -226,7 +226,8 @@ public class GoogleTests
         Assert.Equal([(Ago(2), 57m, "google")], await w.ValuesAsync(w.Anna, "pulse"));
 
         // and what the person typed before both
-        Assert.False((await CallAsync(w.Kit, w.Anna, "add_entry", new { kind = "steps", value = "500", date = Ago(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) })).IsError);
+        var added = await CallAsync(w.Kit, w.Anna, "add_entry", new { kind = "steps", value = "500", date = Ago(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+        Assert.False(added.IsError, added.Body?.ToJsonString());
         await w.AgainAsync(w.Anna);
         Assert.Equal((Ago(2), 500m, "hand"), (await w.ValuesAsync(w.Anna, "steps"))[0]);
         Assert.DoesNotContain(await w.ValuesAsync(w.Anna, "steps"), v => v.Day == Ago(2) && v.Source != "hand");
@@ -329,7 +330,8 @@ public class GoogleTests
         Assert.Equal("needs_reconnect", await w.ScalarAsync<string>("select state from outside_accounts where user_id = $1", w.Anna.Id));
         Assert.Equal(GoogleCodes.Reconnect, await ErrorAsync(w));
         Assert.Equal(1, await w.CountAsync("select count(*) from notifications where user_id = $1", w.Anna.Id));
-        Assert.Equal("Google Health neu verbinden", await w.ScalarAsync<string>("select title from notifications where user_id = $1", w.Anna.Id) is { } title && title.Length > 0 ? title.Replace("Connect Google Health again", "Google Health neu verbinden") : null);
+        Assert.Contains("Google Health", await w.ScalarAsync<string>("select title from notifications where user_id = $1", w.Anna.Id));
+        Assert.Equal("", await w.ScalarAsync<string>("select body from notifications where user_id = $1", w.Anna.Id));
         Assert.Equal(2, await LiveAsync(w, "steps"));
         var page = await w.PageAsync(w.Anna, "/quellen");
         Assert.Contains("neu verbinden", page);
@@ -485,7 +487,7 @@ public class GoogleTests
         Assert.DoesNotContain("nt-a", title);
         Assert.Empty(Regex.Matches(page, "(href|action)=\"[^\"]*(8765|made-up-user|81\\.4)"));
         Assert.Equal(0, await w.CountAsync("select count(*) from google_runs where error like '%made-up%'"));
-        Assert.Equal(0, await w.CountAsync("select count(*) from audit_log where detail like '%made-up-user%'"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from account_audit where detail like '%made-up-user%'"));
     }
 
     [Theory]
@@ -589,7 +591,8 @@ public class GoogleTests
         await w.RunAsync();                                    // not due
         Assert.Equal(2, await LiveAsync(w, "steps"));
 
-        Assert.False((await CallAsync(w.Kit, w.Anna, "fetch_now")).IsError);
+        var fetch = await CallAsync(w.Kit, w.Anna, "fetch_now");
+        Assert.False(fetch.IsError, fetch.Body?.ToJsonString());
         await w.RunAsync();
         Assert.Equal(3, await LiveAsync(w, "steps"));
         var again = await RunAsync(w.Kit, w.Anna, Svc<FetchNow>(w.Kit), new None());

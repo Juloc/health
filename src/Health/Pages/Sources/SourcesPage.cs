@@ -9,7 +9,7 @@ namespace Health.Sources;
 /// (<see cref="ReadToday"/> and <see cref="ReadSourcePage"/> name the owner, DATA-03). No value and no name of a device or file is part of the address or the title.
 /// </summary>
 [Page("/quellen", Perms.Read)]
-[Budget(Calls = 2, Trips = 7)]      // today's values (two trips), the lists (three) and the Google connection (one), behind the session with the shell
+[Budget(Calls = 2, Trips = 7)]      // today's values (five), the lists with the Google connection (one), behind the session with the shell
 public sealed class SourcesPage(ReadToday today, ReadSourcePage sources) : Page
 {
     private IReadOnlyList<KindToday> _values = [];

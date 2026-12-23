@@ -22,7 +22,10 @@ public sealed class ReadSources(TimeProvider? clock = null) : Service<None, Sour
 
     protected override async ValueTask<Result<SourceState>> Run(Call<None> c)
     {
-        var google = await GoogleState.ReadAsync(c.Sql, c.UserId, null, (clock ?? TimeProvider.System).GetUtcNow(), c.Ct);
+        var batch = c.Sql.Batch();
+        var read = GoogleState.Read(batch, c.UserId, null, (clock ?? TimeProvider.System).GetUtcNow());
+        await batch.RunAsync(c.Ct);
+        var google = read();
         var connected = google.State == GoogleStatus.Connected;
         return new SourceState(connected, google.State, connected ? google.Kinds : [], google.LastRunAt, google.LastError, google.BackTo, google.NextRunAt);
     }

@@ -387,6 +387,7 @@ err.google.answer = The answer of Google could not be read. Health tries again l
 err.google.failed = That did not work. Try again later.
 err.google.denied = You did not agree at Google. Nothing was connected.
 err.google.noclient = Google is not set up for this installation yet. An administrator enters the Google client under "Outside accounts".
+#! override
 err.outside.scope = Google granted other permissions than the four asked for, so nothing was kept. Connect again and tick every box.
 hint.google_connected = Connected. The values arrive in a moment.
 hint.google_fetching = Fetching. Reload the page in a moment.

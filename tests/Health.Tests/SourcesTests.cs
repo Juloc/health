@@ -89,7 +89,7 @@ public partial class SourcesTests
         Assert.Contains("action=\"/quellen/upload\"", none);
         Assert.Contains("type=\"file\"", none);
         Assert.Contains("drop-send", none);                 // the button that sends without script
-        Assert.DoesNotContain("Google Health", none);       // no card until the app names the provider
+        Assert.Contains("Google Health", none);             // the card of the way in by itself
         Assert.DoesNotContain("Zurücknehmen", none);
 
         var token = Token().Match(none).Groups[1].Value;

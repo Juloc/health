@@ -24,7 +24,7 @@ public sealed record SourcesView(IReadOnlyList<Arrived> Recent, IReadOnlyList<Wo
     public GoogleStatus? Google { get; init; }
 }
 
-/// <summary>What the page of the sources shows beside the newest value of each kind (<see cref="ReadToday"/>): three statements for the lists and one trip for the Google connection, each names the owner (DATA-03).</summary>
+/// <summary>What the page of the sources shows beside the newest value of each kind (<see cref="ReadToday"/>): the three lists and the Google connection in one trip, each statement names the owner (DATA-03).</summary>
 [NoTool("the lists of one page; the values are read with list_entries and list_workouts")]
 public sealed class ReadSourcePage(RowSeal seal, OutsideRegistry outside, TimeProvider? clock = null) : Service<None, SourcesView>
 {
@@ -35,7 +35,8 @@ public sealed class ReadSourcePage(RowSeal seal, OutsideRegistry outside, TimePr
     protected override async ValueTask<Result<SourcesView>> Run(Call<None> c)
     {
         var person = c.UserId;
-        var recent = await c.Sql.QueryAsync($"""
+        var batch = c.Sql.Batch();
+        var recent = batch.Add($"""
             select * from (
               (select id, kind, null::text as type, value, value2, null::int as distance, source, source_name, at, created_at, sealed from entries where user_id = $1 and deleted_at is null order by created_at desc, at desc limit {Shown})
               union all
@@ -57,16 +58,16 @@ public sealed class ReadSourcePage(RowSeal seal, OutsideRegistry outside, TimePr
                 (value, value2, device, readable) = (part?.Value ?? 0, part?.Value2, part?.Source, part is not null);
             }
             return new Arrived(id, kind, type, value, value2, r.GetString(6), device, r.GetFieldValue<DateTimeOffset>(8)) { Unreadable = !readable };
-        }, c.Ct, c.UserId);
-        var trainings = await c.Sql.QueryAsync($"select {WorkoutColumns.List} from workouts where user_id = $1 and deleted_at is null order by started_at desc limit {Trainings}", WorkoutColumns.Row(seal, person), c.Ct, c.UserId);
-        var imports = await c.Sql.QueryAsync($"""
+        }, person);
+        var trainings = batch.Add($"select {WorkoutColumns.List} from workouts where user_id = $1 and deleted_at is null order by started_at desc limit {Trainings}", WorkoutColumns.Row(seal, person), person);
+        var imports = batch.Add($"""
             select id, state, error, started_at, taken_at, from_day, to_day, coalesce((select sum(v::int) from jsonb_each_text(counts) as t(k, v)), 0)::int
             from imports where user_id = $1 and state <> 'cancelled' order by started_at desc, id desc limit {Imports}
             """, static r => new ImportLine(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetFieldValue<DateTimeOffset>(3), r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4),
-                r.IsDBNull(5) ? null : r.GetFieldValue<DateOnly>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateOnly>(6), r.GetInt32(7)), c.Ct, c.UserId);
-        seal.Report(recent.Count(a => a.Unreadable) + trainings.Count(w => w.Unreadable));
-        var google = outside.Find(GoogleState.Provider) is null ? null
-            : await GoogleState.ReadAsync(c.Sql, c.UserId, OutsideRules.SessionHash(c.Caller.SessionId), (clock ?? TimeProvider.System).GetUtcNow(), c.Ct);
-        return new SourcesView(recent, trainings, imports) { Google = google };
+                r.IsDBNull(5) ? null : r.GetFieldValue<DateOnly>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateOnly>(6), r.GetInt32(7)), person);
+        var google = outside.Find(GoogleState.Provider) is null ? null : GoogleState.Read(batch, person, OutsideRules.SessionHash(c.Caller.SessionId), (clock ?? TimeProvider.System).GetUtcNow());
+        await batch.RunAsync(c.Ct);
+        seal.Report(recent.Items.Count(a => a.Unreadable) + trainings.Items.Count(w => w.Unreadable));
+        return new SourcesView(recent.Items, trainings.Items, imports.Items) { Google = google?.Invoke() };
     }
 }

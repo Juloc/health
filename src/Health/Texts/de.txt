@@ -387,6 +387,7 @@ err.google.answer = Die Antwort von Google war nicht lesbar. Gesundheit versucht
 err.google.failed = Das hat nicht geklappt. Versuch es später noch einmal.
 err.google.denied = Du hast bei Google nicht zugestimmt. Nichts wurde verbunden.
 err.google.noclient = Google ist für diese Installation noch nicht eingerichtet. Eine Administratorin oder ein Administrator trägt den Google-Zugang unter „Fremde Konten“ ein.
+#! override
 err.outside.scope = Google hat andere Rechte erteilt als die vier erfragten, darum wurde nichts gespeichert. Verbinde noch einmal und setze alle Häkchen.
 hint.google_connected = Verbunden. Die Werte kommen gleich.
 hint.google_fetching = Wird geholt. Lade die Seite gleich neu.

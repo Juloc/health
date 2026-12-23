@@ -18,7 +18,7 @@ public sealed class GoogleActionPage(FinishGoogle finish, FetchNow fetch, Restor
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         // the toast's Undo posts without fields, so it says what to do in the address
-        switch (form.Get("do") ?? c.Query("do"))
+        switch (form.Get("do") is { Length: > 0 } asked ? asked : c.Query("do"))
         {
             case "finish":
             {
@@ -53,7 +53,7 @@ public sealed class GoogleChoicePage(ReadSources read, SetGoogleKinds set) : Pag
     {
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        if (!result.Value.Connected) { c.Fail(Error.NotFound()); return; }
+        if (!result.Value.Connected) { c.Redirect("/quellen"); return; }          // nothing to choose without a connection
         _kinds = result.Value.Kinds;
     }
 
@@ -84,7 +84,7 @@ public sealed class GoogleDisconnectPage(DisconnectGoogle disconnect, ReadOutsid
     {
         var result = await c.Run(account, new OutsideProviderInput(GoogleState.Provider));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        if (!result.Value.Connected) { c.Fail(Error.NotFound()); return; }
+        if (!result.Value.Connected) { c.Redirect("/quellen"); return; }
         _hub = result.Value.HubClient;
     }
 
