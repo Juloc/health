@@ -30,7 +30,8 @@ public sealed class GoogleSignal
 /// <summary>
 /// Fetches from Google for everybody whose time has come, one person after the other. A run holds a lease in the person's row, so two workers never fetch for one person at once, and every write of a run first looks that the lease is still its own:
 /// a disconnect, a new connect or a change of the choice takes it away. A run reads the last 7 days again (and what was missed since the last good run), then, until a year back is read, pieces of 30 days, each saved, so a stopped server goes on
-/// where it was. Google's total of a day, a changed value and a value that is gone come in by <see cref="GoogleApply"/>. A log line holds a code or the type of a fault, never a value, a name, an address or a token.
+/// where it was. A kind that Google does not answer as it should fails for itself: the others go on, and it goes on where it was at a later run. A connection that ended, a rate limit and no answer at all end the whole run.
+/// Google's total of a day, a changed value and a value that is gone come in by <see cref="GoogleApply"/>. A log line holds a code or the type of a fault, never a value, a name, an address or a token.
 /// </summary>
 public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, OutsideRegistry registry, GoogleHealthClient client, RowSeal seal, Zones zones, Notifier notifier, TextCatalog texts, TimeProvider time, ILogger<GoogleSyncRound> log)
 {
@@ -40,7 +41,7 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
 
     public const string Kind = "google.reconnect", Link = GoogleProvider.ReturnPath, TitleKey = "google.notify_reconnect";
 
-    private sealed record Row(string[] Kinds, DateOnly? FirstDay, DateOnly? BackTo, DateTimeOffset? LastOkAt, int FailStreak, string? Zone, string? Device, int? AccountNo, string? Account);
+    private sealed record Row(string[] Kinds, DateOnly? FirstDay, Dictionary<string, DateOnly> Back, Dictionary<string, DateOnly> Fresh, int FailStreak, string? Zone, string? Device, int? AccountNo, string? Account);
 
     /// <summary>The lease of this run is gone: it writes nothing more.</summary>
     private sealed class Stopped : Exception;
@@ -79,13 +80,13 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
     {
         var started = time.GetUtcNow();
         var rows = await db.QueryAsync("""
-            select kinds, first_day, back_to, last_ok_at, fail_streak,
+            select kinds, first_day, back::text, fresh::text, fail_streak,
               (select value::text from user_settings t where t.user_id = s.user_id and t.key = 'zone'),
               (select value::text from user_settings t where t.user_id = s.user_id and t.key = 'zone_device'),
               account_no,
               (select account_label from outside_accounts a where a.user_id = s.user_id and a.provider = 'google')
             from google_sync s where user_id = $1 and lease = $2
-            """, static r => new Row(r.GetFieldValue<string[]>(0), r.IsDBNull(1) ? null : r.GetFieldValue<DateOnly>(1), r.IsDBNull(2) ? null : r.GetFieldValue<DateOnly>(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3),
+            """, static r => new Row(r.GetFieldValue<string[]>(0), r.IsDBNull(1) ? null : r.GetFieldValue<DateOnly>(1), GoogleState.Days(r.GetString(2)), GoogleState.Days(r.GetString(3)),
                 r.GetInt32(4), Value(r, 5), Value(r, 6), r.IsDBNull(7) ? null : r.GetInt32(7), r.IsDBNull(8) ? null : r.GetString(8)), ct, person, lease);
         if (rows.Count == 0 || rows[0].Account is not { } connected) return;
         var row = rows[0];
@@ -93,12 +94,14 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
         if (row.AccountNo != account)
         {
             // another account than the reading so far was made with: it begins anew, and writes only its own rows
-            await db.ExecAsync("update google_sync set account_no = $3, first_day = null, back_to = null, last_ok_at = null where user_id = $1 and lease = $2", ct, person, lease, account);
-            row = row with { FirstDay = null, BackTo = null, LastOkAt = null };
+            await db.ExecAsync("update google_sync set account_no = $3, first_day = null, back = '{}', fresh = '{}', failed = '{}' where user_id = $1 and lease = $2", ct, person, lease, account);
+            row = row with { FirstDay = null, Back = [], Fresh = [] };
         }
         var total = GoogleChanges.None;
         var brought = new HashSet<string>(StringComparer.Ordinal);
-        string? error = null;
+        var failed = new HashSet<string>(StringComparer.Ordinal);
+        var wanted = GoogleKinds.All.Where(row.Kinds.Contains).ToList();
+        string? error = null, kindError = null;
         try
         {
             var zone = zones.Of(row.Zone, row.Device);
@@ -106,37 +109,60 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
             var first = row.FirstDay ?? today.AddDays(-FirstDays);
             var session = new Session(person, tokens, client);
             var reader = new GoogleHealthReader(person, account, zone, started, client.Limits.MaxPages);
+            var back = row.Back;
+            var fresh = row.Fresh;
 
-            async Task PieceAsync(DateOnly from, DateOnly to, DateOnly? removeFrom)
+            async Task PieceAsync(string kind, DateOnly from, DateOnly to, DateOnly? removeFrom)
             {
-                foreach (var kind in GoogleKinds.All.Where(row.Kinds.Contains))
+                var reading = await reader.ReadAsync(session, kind, from, to, ct);
+                (DateOnly, DateOnly)? remove = removeFrom is { } since && since <= to ? (since > from ? since : from, to) : null;
+                var changes = await ApplyAsync(person, lease, (account, connected), kind, reading, remove, ct);
+                if (changes.Added + changes.Changed + changes.Removed > 0) brought.Add(kind);
+                total += changes;
+            }
+
+            // one kind fails for itself; the connection and a rate limit end the run
+            async Task KindAsync(string kind, Func<Task> read)
+            {
+                try { await read(); }
+                catch (GoogleHealthException e) when (!e.NoAnswer && e.Code is not (GoogleCodes.Reconnect or GoogleCodes.RateLimited or GoogleCodes.NotLinked))
                 {
-                    var reading = await reader.ReadAsync(session, kind, from, to, ct);
-                    (DateOnly, DateOnly)? remove = removeFrom is { } since && since <= to ? (since > from ? since : from, to) : null;
-                    var changes = await ApplyAsync(person, lease, (account, connected), kind, reading, remove, ct);
-                    if (changes.Added + changes.Changed + changes.Removed > 0) brought.Add(kind);
-                    total += changes;
+                    failed.Add(kind);
+                    kindError = e.Code;
+                }
+                catch (Exception e) when (e is not (GoogleHealthException or OutsideException or Stopped or OperationCanceledException))
+                {
+                    log.LogWarning("A kind could not be fetched from Google ({Type}).", e.GetType().Name);
+                    failed.Add(kind);
+                    kindError = GoogleCodes.Failed;
                 }
             }
 
-            // the last days again, since Google changes them later; and the days missed since the last good run
+            // the last days again, since Google changes them later; and the days missed since this kind was last read well
             var recent = today.AddDays(1 - Window);
-            var from = recent;
-            if (row.LastOkAt is { } ok && Day(ok, zone).AddDays(-1) is var since && since < from) from = since;
-            if (from < first) from = first;
-            for (var to = today; to >= from; to = to.AddDays(-PieceDays))
-                await PieceAsync(Later(from, to.AddDays(1 - PieceDays)), to, recent);
+            foreach (var kind in wanted)
+                await KindAsync(kind, async () =>
+                {
+                    var from = recent;
+                    if (fresh.TryGetValue(kind, out var ok) && ok.AddDays(-1) < from) from = ok.AddDays(-1);
+                    if (from < first) from = first;
+                    for (var to = today; to >= from; to = to.AddDays(-PieceDays))
+                        await PieceAsync(kind, Later(from, to.AddDays(1 - PieceDays)), to, recent);
+                    fresh[kind] = today;
+                    if (!back.TryGetValue(kind, out var held) || held > from) back[kind] = from;
+                    await ReachedAsync(person, lease, first, back, fresh, ct);
+                });
 
-            // then back, piece by piece, until the first year is in
-            var back = row.BackTo is { } held && held < from ? held : from;
-            await ReachedAsync(person, lease, first, back, ct);
-            while (back > first)
-            {
-                var pieceFrom = Later(first, back.AddDays(-PieceDays));
-                await PieceAsync(pieceFrom, back.AddDays(-1), null);
-                back = pieceFrom;
-                await ReachedAsync(person, lease, first, back, ct);
-            }
+            // then back, piece by piece and kind by kind, until the first year is in
+            while (wanted.Where(k => !failed.Contains(k) && back.TryGetValue(k, out var reached) && reached > first).ToList() is { Count: > 0 } owing)
+                foreach (var kind in owing)
+                    await KindAsync(kind, async () =>
+                    {
+                        var pieceFrom = Later(first, back[kind].AddDays(-PieceDays));
+                        await PieceAsync(kind, pieceFrom, back[kind].AddDays(-1), null);
+                        back[kind] = pieceFrom;
+                        await ReachedAsync(person, lease, first, back, fresh, ct);
+                    });
         }
         catch (Stopped) { return; }
         catch (GoogleHealthException e) { error = e.Code; }
@@ -152,9 +178,11 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
             log.LogWarning("A fetch from Google failed ({Type}).", e.GetType().Name);
             error = GoogleCodes.Failed;
         }
-        if (error is not null) log.LogInformation("A fetch from Google ended early ({Code}).", error);
+        if ((error ?? kindError) is { } code) log.LogInformation("A fetch from Google did not get everything ({Code}).", code);
         seal.Report(total.Unreadable);
-        await FinishAsync(person, lease, started, row.FailStreak, total, brought, error, ct);
+        // a run that ended early, or read nothing at all, waits longer before the next one
+        var nothing = error is not null || (wanted.Count > 0 && failed.Count == wanted.Count);
+        await FinishAsync(person, lease, started, row.FailStreak, total, brought, failed, error ?? kindError, nothing, ct);
     }
 
     private async Task<GoogleChanges> ApplyAsync(Guid person, Guid lease, (int No, string Label) account, string kind, GoogleReading reading, (DateOnly, DateOnly)? remove, CancellationToken ct)
@@ -172,27 +200,27 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
         return changes;
     }
 
-    private async Task ReachedAsync(Guid person, Guid lease, DateOnly first, DateOnly back, CancellationToken ct)
+    private async Task ReachedAsync(Guid person, Guid lease, DateOnly first, Dictionary<string, DateOnly> back, Dictionary<string, DateOnly> fresh, CancellationToken ct)
     {
-        if (await db.ExecAsync("update google_sync set first_day = $3, back_to = $4, lease_until = $5 where user_id = $1 and lease = $2", ct, person, lease, first, back, time.GetUtcNow() + Lease) == 0) throw new Stopped();
+        if (await db.ExecAsync("update google_sync set first_day = $3, back = $4::jsonb, fresh = $5::jsonb, lease_until = $6 where user_id = $1 and lease = $2", ct,
+                person, lease, first, JsonSerializer.Serialize(back), JsonSerializer.Serialize(fresh), time.GetUtcNow() + Lease) == 0) throw new Stopped();
     }
 
-    private async Task FinishAsync(Guid person, Guid lease, DateTimeOffset started, int streak, GoogleChanges total, HashSet<string> brought, string? error, CancellationToken ct)
+    private async Task FinishAsync(Guid person, Guid lease, DateTimeOffset started, int streak, GoogleChanges total, HashSet<string> brought, HashSet<string> failed, string? error, bool backOff, CancellationToken ct)
     {
         var now = time.GetUtcNow();
-        var fails = error is null ? 0 : Math.Min(streak + 1, 10);
-        var wait = error is null ? Every + Spread * Random.Shared.NextDouble() : TimeSpan.FromTicks(Math.Min(Longest.Ticks, Every.Ticks * (1L << (fails - 1))));
+        var fails = backOff ? Math.Min(streak + 1, 10) : 0;
+        var wait = !backOff ? Every + Spread * Random.Shared.NextDouble() : TimeSpan.FromTicks(Math.Min(Longest.Ticks, Every.Ticks * (1L << (fails - 1))));
         await using var tx = await SqlTx.BeginAsync(db, ct);
         // "fetch now" pressed while this run was at work: once more, at once
         var mine = await tx.ExecAsync("""
-            update google_sync set lease = null, lease_until = null, last_run_at = $3, last_ok_at = case when $4::text is null then $3 else last_ok_at end, last_error = $4, fail_streak = $5,
-              next_run_at = case when asked_at > $6 then $3 else $7 end
+            update google_sync set lease = null, lease_until = null, last_run_at = $3, last_error = $4, fail_streak = $5, next_run_at = case when asked_at > $6 then $3 else $7 end, failed = $8
             where user_id = $1 and lease = $2
-            """, ct, person, lease, now, error, fails, started, now + wait);
+            """, ct, person, lease, now, error, fails, started, now + wait, GoogleKinds.All.Where(failed.Contains).ToArray());
         if (mine == 1)
         {
-            await tx.ExecAsync("insert into google_runs (id, user_id, at, added, changed, removed, kinds, error) values ($1, $2, $3, $4, $5, $6, $7, $8)", ct,
-                Base.Core.Ids.New(), person, now, total.Added, total.Changed, total.Removed, GoogleKinds.All.Where(brought.Contains).ToArray(), error);
+            await tx.ExecAsync("insert into google_runs (id, user_id, at, added, changed, removed, kinds, error, failed) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)", ct,
+                Base.Core.Ids.New(), person, now, total.Added, total.Changed, total.Removed, GoogleKinds.All.Where(brought.Contains).ToArray(), error, GoogleKinds.All.Where(failed.Contains).ToArray());
             await tx.ExecAsync($"delete from google_runs where user_id = $1 and id not in (select id from google_runs where user_id = $1 order by at desc, id desc limit {RunsKept})", ct, person);
         }
         await tx.CommitAsync(ct);

@@ -34,9 +34,12 @@ public sealed class GoogleHealthTransport(HttpMessageHandler handler)
 }
 
 /// <summary>A request that did not work, as a stable code of <see cref="GoogleCodes"/>. It carries no word of Google, no address, no token and no value.</summary>
-public sealed class GoogleHealthException(string code, bool unauthorized = false) : Exception(code)
+public sealed class GoogleHealthException(string code, bool unauthorized = false, bool noAnswer = false) : Exception(code)
 {
     public string Code { get; } = code;
+
+    /// <summary>Google could not be reached at all (no answer, not an answer about one kind).</summary>
+    public bool NoAnswer { get; } = noAnswer;
 
     /// <summary>Google refused the token (401).</summary>
     public bool Unauthorized { get; } = unauthorized;
@@ -133,7 +136,7 @@ public sealed class GoogleHealthClient(GoogleHealthTransport transport, GoogleHe
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException && !ct.IsCancellationRequested)
         {
-            throw new GoogleHealthException(GoogleCodes.Unreachable);
+            throw new GoogleHealthException(GoogleCodes.Unreachable, noAnswer: true);
         }
     }
 

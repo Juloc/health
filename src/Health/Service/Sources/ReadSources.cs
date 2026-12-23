@@ -12,7 +12,8 @@ namespace Health.Sources;
 /// <param name="LastError">The code of what went wrong last, else null.</param>
 /// <param name="ReadBackTo">The oldest day read so far.</param>
 /// <param name="NextRun">When it is fetched again.</param>
-public sealed record SourceState(bool Connected, string State, IReadOnlyList<string> Kinds, DateTimeOffset? LastRun, string? LastError, DateOnly? ReadBackTo, DateTimeOffset? NextRun);
+/// <param name="NotRead">The kinds the last fetch could not read.</param>
+public sealed record SourceState(bool Connected, string State, IReadOnlyList<string> Kinds, DateTimeOffset? LastRun, string? LastError, DateOnly? ReadBackTo, DateTimeOffset? NextRun, IReadOnlyList<string> NotRead);
 
 /// <summary>Whether Google Health is connected, what it brings and when it was last fetched. The person's own only (DATA-03); no account, no token, no value.</summary>
 [Tool]
@@ -27,6 +28,6 @@ public sealed class ReadSources(TimeProvider? clock = null) : Service<None, Sour
         await batch.RunAsync(c.Ct);
         var google = read();
         var connected = google.State == GoogleStatus.Connected;
-        return new SourceState(connected, google.State, connected ? google.Kinds : [], google.LastRunAt, google.LastError, google.BackTo, google.NextRunAt);
+        return new SourceState(connected, google.State, connected ? google.Kinds : [], google.LastRunAt, google.LastError, google.BackTo, google.NextRunAt, connected ? google.Failed : []);
     }
 }

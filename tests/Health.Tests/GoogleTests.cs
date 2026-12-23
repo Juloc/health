@@ -54,6 +54,8 @@ public class GoogleTests
 
     private static Task<long> LiveAsync(GoogleWorld w, string kind) => w.CountAsync("select count(*) from entries where user_id = $1 and kind = $2 and deleted_at is null", w.Anna.Id, kind);
 
+    private static Task<DateOnly> BackAsync(GoogleWorld w, string kind = "steps") => w.ScalarAsync<DateOnly>($"select (back ->> '{kind}')::date from google_sync where user_id = $1", w.Anna.Id);
+
     private static Task<string?> ErrorAsync(GoogleWorld w) => w.ScalarAsync<string>("select last_error from google_sync where user_id = $1", w.Anna.Id);
 
     [Fact]
@@ -93,7 +95,7 @@ public class GoogleTests
         Assert.Contains("5200", workouts.ToJsonString());
 
         // a year back, in pieces, and every request only to the API
-        Assert.Equal(Ago(365), await w.ScalarAsync<DateOnly>("select back_to from google_sync where user_id = $1", w.Anna.Id));
+        Assert.Equal(Ago(365), await BackAsync(w));
         Assert.All(w.Google.Requests, r => Assert.Equal("health.googleapis.com", r.Host));
         Assert.All(w.OauthHosts, h => Assert.Equal("localhost", h));
         Assert.All(w.Google.Requests, r => Assert.DoesNotContain("standin-access", r.PathAndQuery + r.Body));
@@ -286,12 +288,12 @@ public class GoogleTests
         await w.AgainAsync(w.Anna);
 
         Assert.Equal(code, await ErrorAsync(w));
-        Assert.Equal(tries, w.Google.Requests.Count - before);
+        Assert.Equal(tries, w.Google.Requests.Skip(before).Count(r => r.PathAndQuery.Contains("/steps/", StringComparison.Ordinal)));
         Assert.Equal(2, await LiveAsync(w, "steps"));
         Assert.Equal(1, await LiveAsync(w, "weight"));
         Assert.True(await w.ScalarAsync<DateTime>("select next_run_at from google_sync where user_id = $1", w.Anna.Id) > DateTime.UtcNow.AddMinutes(25));
-        var page = await w.PageAsync(w.Anna, "/quellen");
-        Assert.Contains("Hat nicht geklappt", page);
+        // a rate limit ends the run; anything else fails for its kind alone
+        Assert.Contains(code == GoogleCodes.RateLimited ? "Hat nicht geklappt" : "Nicht gelesen werden konnte: Schritte", await w.PageAsync(w.Anna, "/quellen"));
 
         w.Google.Always = null;
         await w.AgainAsync(w.Anna);
@@ -399,7 +401,7 @@ public class GoogleTests
             return Task.CompletedTask;
         };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => w.Round.RunAsync(stop.Token));
-        var reached = await w.ScalarAsync<DateOnly>("select back_to from google_sync where user_id = $1", w.Anna.Id);
+        var reached = await BackAsync(w);
         Assert.True(reached > Ago(365) && reached < Ago(30), reached.ToString("O"));
         Assert.Contains("Das erste Jahr wird gerade gelesen", await w.PageAsync(w.Anna, "/quellen"));
         var held = await LiveAsync(w, "steps");
@@ -409,7 +411,7 @@ public class GoogleTests
         var before = w.Google.Requests.Count;
         await w.RunAsync();
         Assert.Equal(52, await LiveAsync(w, "steps"));
-        Assert.Equal(Ago(365), await w.ScalarAsync<DateOnly>("select back_to from google_sync where user_id = $1", w.Anna.Id));
+        Assert.Equal(Ago(365), await BackAsync(w));
         // the last days and then only what is older than the point it had reached
         var ranges = w.Google.Requests.Skip(before).Where(r => r.PathAndQuery.Contains("/steps/", StringComparison.Ordinal)).Select(r => Regex.Matches(r.Body, "\"year\":(\\d+),\"month\":(\\d+),\"day\":(\\d+)")
             .Select(m => new DateOnly(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value))).ToList()).ToList();
@@ -446,7 +448,7 @@ public class GoogleTests
         Assert.Equal(4, await LiveAsync(w, "steps"));
         Assert.Equal(spring, await w.ScalarAsync<DateOnly>("select day from entries where user_id = $1 and kind = 'sleep'", w.Anna.Id));
         Assert.Equal(spring, await w.ScalarAsync<DateOnly>("select day from entries where user_id = $1 and kind = 'weight'", w.Anna.Id));
-        Assert.Equal(new DateOnly(2025, 3, 30), await w.ScalarAsync<DateOnly>("select back_to from google_sync where user_id = $1", w.Anna.Id));
+        Assert.Equal(new DateOnly(2025, 3, 30), await BackAsync(w));
         // the last seven days are exactly seven: from the 24th to the 30th
         Assert.Contains(w.Google.Requests, r => r.Body.Contains("\"start\":{\"date\":{\"year\":2026,\"month\":3,\"day\":24}},\"end\":{\"date\":{\"year\":2026,\"month\":3,\"day\":31}}", StringComparison.Ordinal));
         await w.AgainAsync(w.Anna);
@@ -593,7 +595,8 @@ public class GoogleTests
 
         // switched on again: the first year is read again and only what is missing or changed comes in
         Assert.True((await RunAsync(w.Kit, w.Anna, Svc<SetGoogleKinds>(w.Kit), new GoogleChoice([.. GoogleKinds.All]))).Ok);
-        Assert.Null(await w.ScalarAsync<DateOnly?>("select back_to from google_sync where user_id = $1", w.Anna.Id));
+        Assert.Null(await w.ScalarAsync<string>("select back ->> 'water' from google_sync where user_id = $1", w.Anna.Id));
+        Assert.NotNull(await w.ScalarAsync<string>("select back ->> 'steps' from google_sync where user_id = $1", w.Anna.Id));
         await w.RunAsync();
         Assert.Equal([(Ago(2), 3m, "google")], await w.ValuesAsync(w.Anna, "water"));
         Assert.Equal(2, await LiveAsync(w, "steps"));
@@ -700,6 +703,26 @@ public class GoogleTests
         await w.RunAsync();
         Assert.Equal((Ago(2), 9000m, "google"), (await w.ValuesAsync(w.Anna, "steps"))[0]);
         Assert.Equal(0, await LiveAsync(w, "weight"));
+    }
+
+    [Fact]
+    public async Task A_kind_that_keeps_failing_stops_only_itself_and_the_card_names_it()
+    {
+        await using var w = await ConnectedAsync(fill: w => Fill(w, "account-a").Weight.Add(FakeHealth.WeightPoint(At(Ago(200), 7), 90m, name: "w-old")));
+        w.Google.Always = ("/steps/", 400, "{\"error\":{\"code\":400,\"status\":\"INVALID_ARGUMENT\"}}");
+        await w.RunAsync();
+
+        Assert.Equal(0, await LiveAsync(w, "steps"));
+        Assert.Equal(2, await LiveAsync(w, "weight"));       // the later kinds, also a year back
+        Assert.Equal(1, await LiveAsync(w, "sleep"));
+        Assert.Equal(1, await TrainingsAsync(w));
+        Assert.Contains("Nicht gelesen werden konnte: Schritte", await w.PageAsync(w.Anna, "/quellen"));
+
+        w.Google.Always = null;
+        await w.AgainAsync(w.Anna);
+        Assert.Equal(2, await LiveAsync(w, "steps"));        // also the day 40 back: the steps go on where they stopped
+        Assert.Null(await ErrorAsync(w));
+        Assert.DoesNotContain("Nicht gelesen werden konnte", await w.PageAsync(w.Anna, "/quellen"));
     }
 
     [Fact]

@@ -43,7 +43,7 @@ public sealed class DisconnectGoogle(OutsideStore store, OutsideClientResolver c
             await tx.ExecAsync("insert into google_sync (user_id, next_run_at) values ($1, $2) on conflict (user_id) do nothing", c.Ct, person, now);
             // first the row of the sync, as a fetch at work locks it first too
             await tx.ExecAsync("""
-                update google_sync set lease = null, lease_until = null, next_run_at = $2, last_error = null, fail_streak = 0, first_day = null, back_to = null, last_ok_at = null, told_reconnect = false
+                update google_sync set lease = null, lease_until = null, next_run_at = $2, last_error = null, fail_streak = 0, first_day = null, back = '{}', fresh = '{}', failed = '{}', told_reconnect = false
                 where user_id = $1
                 """, c.Ct, person, now);
             if (bin)

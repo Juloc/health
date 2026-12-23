@@ -19,9 +19,12 @@ create table google_sync (
   kinds          text[] not null default array['steps', 'sleep', 'weight', 'pulse', 'water', 'workout'],
   -- the number (google_accounts) the reading so far was made with: another account begins anew
   account_no     int,
-  -- the first day the first reading goes back to, and the oldest day read so far (a reading that was stopped goes on from there)
+  -- the first day the first reading goes back to; per kind the oldest day read so far (a reading that was stopped, or a kind that failed, goes on from there) and the last day its recent days were read
   first_day      date,
-  back_to        date,
+  back           jsonb not null default '{}',
+  fresh          jsonb not null default '{}',
+  -- the kinds the last run could not read
+  failed         text[] not null default '{}',
   next_run_at    timestamptz not null default now(),
   -- one run of a person at a time: the run that holds the lease may write; a run that died is over when lease_until has passed
   lease          uuid,
@@ -29,7 +32,6 @@ create table google_sync (
   -- the last press of "fetch now"
   asked_at       timestamptz,
   last_run_at    timestamptz,
-  last_ok_at     timestamptz,
   last_error     text check (char_length(last_error) <= 40),
   fail_streak    int not null default 0,
   -- the one notification "connect again" for this connection has been sent
@@ -46,8 +48,9 @@ create table google_runs (
   added    int not null,
   changed  int not null,
   removed  int not null,
-  -- the kinds that brought something
+  -- the kinds that brought something, and the ones that could not be read
   kinds    text[] not null default '{}',
+  failed   text[] not null default '{}',
   error    text check (char_length(error) <= 40)
 );
 create index google_runs_user_idx on google_runs (user_id, at desc);

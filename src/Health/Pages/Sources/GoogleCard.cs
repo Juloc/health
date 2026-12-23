@@ -55,15 +55,15 @@ internal sealed class GoogleCard(GoogleStatus google, bool canWrite, string? pro
         var account = google.AccountEnd is { } end ? h.Plain("google.account").Replace("{end}", end, StringComparison.Ordinal) : h.Plain("google.title");
         var fetched = google.LastRunAt is { } at ? h.Plain("google.fetched").Replace("{when}", h.StampText(at), StringComparison.Ordinal) : h.Plain("google.not_yet");
         parts.Add(new RowList(new ListRow(new Lead(Ic.Refresh), new Text(account), new Text(fetched))));
+        if (google.Failed.Count > 0)
+            parts.Add(Notice.Warn(new Text(h.Plain("google.kinds_failed").Replace("{kinds}", Names(ref h, google.Failed), StringComparison.Ordinal))));
         if (google.LastError is { } error) parts.Add(Notice.Warn(new Problem(error)));
         if (google.ReadingFirstYear)
             parts.Add(Notice.Info(new Text(h.Plain("google.reading_text").Replace("{date}", SourceText.Day(h, google.BackTo!.Value), StringComparison.Ordinal))));
-        var names = new List<string>();
-        foreach (var kind in GoogleKinds.All)
-            if (google.Kinds.Contains(kind)) names.Add(h.Plain(GoogleKinds.NameKey(kind)));
+        var names = Names(ref h, google.Kinds);
         var next = google.NextRunAt is { } due && due > h.Context.Now ? h.StampText(due) : h.Plain("google.soon");
         parts.Add(new Facts(
-            ("google.brings", new Text(names.Count == 0 ? h.Plain("google.nothing_chosen") : string.Join(", ", names))),
+            ("google.brings", new Text(names.Length == 0 ? h.Plain("google.nothing_chosen") : names)),
             ("google.back_to", new Text(google.BackTo is { } back ? SourceText.Day(h, back) : "–")),
             ("google.next", new Text(next))));
         if (google.Runs.Count > 0)
@@ -81,19 +81,25 @@ internal sealed class GoogleCard(GoogleStatus google, bool canWrite, string? pro
 
     private static ListRow Run(ref Html h, GoogleRunLine run)
     {
-        var title = run.Error is not null ? h.Plain("google.run_failed")
+        // a run that ended early did not work; one where single kinds failed still says what it brought
+        var whole = run.Error is not null && run.Failed.Count == 0;
+        var title = whole ? h.Plain("google.run_failed")
             : run.Added > 0 ? SourceText.Count(h, "google.run_new", run.Added)
             : run.Changed + run.Removed > 0 ? SourceText.Count(h, "google.run_changed", run.Changed + run.Removed)
             : h.Plain("google.run_nothing");
         var sub = h.StampText(run.At);
-        if (run.Kinds.Count > 0)
-        {
-            var names = new List<string>(run.Kinds.Count);
-            foreach (var kind in run.Kinds) names.Add(h.Plain(GoogleKinds.NameKey(kind)));
-            sub += " · " + string.Join(", ", names);
-        }
+        if (run.Kinds.Count > 0) sub += " · " + Names(ref h, run.Kinds);
+        if (run.Failed.Count > 0) sub += " · " + h.Plain("google.run_not_read").Replace("{kinds}", Names(ref h, run.Failed), StringComparison.Ordinal);
         IComponent second = run.Error is { } error ? new RunError(sub, error) : new Text(sub);
         return new ListRow(new Lead(run.Error is null ? Ic.Check : Ic.Alert, run.Error is null ? "c" : "d"), new Text(title), second);
+    }
+
+    private static string Names(ref Html h, IReadOnlyList<string> kinds)
+    {
+        var names = new List<string>(kinds.Count);
+        foreach (var kind in GoogleKinds.All)
+            if (kinds.Contains(kind)) names.Add(h.Plain(GoogleKinds.NameKey(kind)));
+        return string.Join(", ", names);
     }
 
     private sealed class RunError(string when, string code) : IComponent

@@ -33,16 +33,16 @@ internal sealed record GoogleItem(string Kind, string? Type, DateOnly Day, DateT
 /// </summary>
 internal sealed record GoogleReading(IReadOnlyList<GoogleItem> Items, IReadOnlySet<string> Seen, bool Complete);
 
-/// <summary>One fetch as the card lists it: how many rows were new, changed and gone, which kinds brought something, and the code when it failed.</summary>
-public sealed record GoogleRunLine(DateTimeOffset At, int Added, int Changed, int Removed, IReadOnlyList<string> Kinds, string? Error);
+/// <summary>One fetch as the card lists it: how many rows were new, changed and gone, which kinds brought something, the code when something failed and the kinds that could not be read.</summary>
+public sealed record GoogleRunLine(DateTimeOffset At, int Added, int Changed, int Removed, IReadOnlyList<string> Kinds, string? Error, IReadOnlyList<string> Failed);
 
 /// <summary>
 /// What a person sees of their own Google connection. <see cref="State"/>: <c>none</c>, <c>connected</c>, <c>needs_reconnect</c>. <see cref="AccountEnd"/> is the end of Google's number for the account (never an address: the app does not ask for one).
-/// <see cref="Waiting"/>: the person came back from Google and has to finish. <see cref="BackTo"/> is the oldest day read; while it is after <see cref="FirstDay"/> the first year is still being read. <see cref="CanRestore"/>: what a disconnect
+/// <see cref="Waiting"/>: the person came back from Google and has to finish. <see cref="BackTo"/> is the day every kind that can be read is in back to; while it is after <see cref="FirstDay"/> the first year is still being read. <see cref="CanRestore"/>: what a disconnect
 /// put into the bin can still be brought back.
 /// </summary>
 public sealed record GoogleStatus(string State, string? AccountEnd, bool HubClient, bool Waiting, IReadOnlyList<string> Kinds, DateOnly? FirstDay, DateOnly? BackTo, DateTimeOffset? LastRunAt, string? LastError,
-    DateTimeOffset? NextRunAt, IReadOnlyList<GoogleRunLine> Runs, bool CanRestore)
+    DateTimeOffset? NextRunAt, IReadOnlyList<GoogleRunLine> Runs, bool CanRestore, IReadOnlyList<string> Failed)
 {
     public const string None = "none", Connected = "connected", NeedsReconnect = "needs_reconnect";
 
