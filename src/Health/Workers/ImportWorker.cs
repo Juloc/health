@@ -42,7 +42,7 @@ public sealed class ImportRound(NpgsqlDataSource db, ImportFiles files, ImportLi
             using (var xml = zip.OpenMain())
             using (var reader = xml.Reader())
                 exported = await Staging.CopyAsync(connection, reader, zone, limits, ct);
-            await Staging.CollectAsync(tx, connection, id, person, zone, exported, ct);
+            await Staging.WriteAsync(tx, id, person, await Rules.CollectAsync(connection, person, zone, exported, ct), ct);
             // cancelled in the meantime: nothing is kept
             if (await tx.ExecAsync("update imports set state = 'ready', finished_at = $2, updated_at = now() where id = $1 and state = 'reading'", ct, id, time.GetUtcNow()) == 1) await transaction.CommitAsync(ct);
         }

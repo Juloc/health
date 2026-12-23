@@ -86,7 +86,7 @@ public class ImportTests
     {
         var view = await ReadFile(kit, person, Zip(Xml(body)));
         Assert.Equal((ImportStates.Ready, (string?)null), (view.State, view.Error));
-        return (view.Id, await Run(kit, person, Svc<TakeImport>(kit), view.Id));
+        return (view.Id, await Run(kit, person, Svc<TakeImport>(kit), new TakeRequest(view.Id)));
     }
 
     private static async Task<IReadOnlyList<EntryRow>> Entries(AppKit kit, Person person, string kind) =>
@@ -120,7 +120,7 @@ public class ImportTests
         Assert.Equal([("bp", 1, 0), ("pulse", 1, 0), ("water", 1, 0), ("weight", 1, 0), ("workout", 2, 0)], view.Kinds.Select(k => (k.Kind, k.New, k.AlreadyThere)));
         Assert.Equal(["Made-up scale"], view.Kinds.Single(k => k.Kind == "weight").Sources);
         Assert.Equal((D(5, 2), D(5, 3)), (view.From, view.To));
-        await Run(kit, owner, Svc<TakeImport>(kit), view.Id);
+        await Run(kit, owner, Svc<TakeImport>(kit), new TakeRequest(view.Id));
 
         Assert.Equal([(D(5, 2), 80.0m, (decimal?)null)], await Values(kit, owner, "weight"));
         Assert.Equal([(D(5, 2), 58m, (decimal?)null)], await Values(kit, owner, "pulse"));
@@ -132,8 +132,53 @@ public class ImportTests
 
         var again = await ReadFile(kit, owner, Zip(Xml(body)));
         Assert.All(again.Kinds, k => Assert.Equal(0, k.New));
-        Assert.Empty(await Run(kit, owner, Svc<TakeImport>(kit), again.Id));
+        Assert.Empty(await Run(kit, owner, Svc<TakeImport>(kit), new TakeRequest(again.Id)));
         Assert.Single(await Entries(kit, owner, "weight"));
+    }
+
+    [Fact]
+    public async Task The_preview_shows_lines_examples_and_the_weight_course_and_only_the_chosen_kinds_are_taken()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        await Run(kit, owner, Svc<AddEntry>(kit), new EntryInput("weight", "70", Date: "2026-01-01", Time: "07:00"));
+        var body = new StringBuilder();
+        for (var i = 0; i < 100; i++)
+        {
+            var at = new DateTime(2026, 1, 1).AddDays(i).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " 07:00:00 +0100";
+            body.Append(Rec("BodyMass", at, i == 0 ? "70" : "71", "kg", "Made-up scale")).Append(Rec("RestingHeartRate", at, "60", "count/min"));
+        }
+        var view = await ReadFile(kit, owner, Zip(Xml(body.ToString())));
+
+        var weight = view.Kinds.Single(k => k.Kind == "weight");
+        Assert.Equal((99, 1), (weight.New, weight.AlreadyThere));
+        Assert.InRange(weight.Line.Count, 2, 30);
+        Assert.InRange(view.Weight.Count, 2, 120);
+        Assert.Equal((70m, false), (view.Weight[0].Value, view.Weight[0].FromFile));
+        Assert.All(view.Weight.Skip(1), p => Assert.True(p.FromFile));
+        Assert.Equal(10, view.Examples.Count);
+        Assert.Equal(["pulse", "weight"], view.Examples.Select(e => e.Kind).Distinct().Order());
+        Assert.Equal(["Made-up iPhone", "Made-up scale"], view.Devices);
+        Assert.Equal((new DateOnly(2026, 1, 1), new DateOnly(2026, 4, 10)), (view.From, view.To));
+
+        Assert.Equal("invalid", (await RunAsync(kit, owner, Svc<TakeImport>(kit), new TakeRequest(view.Id, ["mood", "steps", "nothing"]))).Error!.Code);
+        var counts = await Run(kit, owner, Svc<TakeImport>(kit), new TakeRequest(view.Id, ["pulse"]));
+        Assert.Equal([("pulse", 100)], counts.Select(c => (c.Key, c.Value)));
+        Assert.Single(await Entries(kit, owner, "weight"));
+    }
+
+    [Fact]
+    public async Task The_identity_holds_no_value_and_of_two_records_of_one_moment_the_later_wins()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        const string at = "2026-05-02 07:00:00 +0200";
+        await Take(kit, owner, Rec("BodyMass", at, "80", "kg") + Rec("BodyMass", at, "81", "kg"));
+        Assert.Equal(81m, Assert.Single(await Entries(kit, owner, "weight")).Value);
+        // the same source, start and end with another number is the same record
+        Assert.Empty((await Take(kit, owner, Rec("BodyMass", at, "82", "kg"))).Counts);
+        var keys = await Svc<NpgsqlDataSource>(kit).QueryAsync("select external_key from entries where user_id = $1", static r => r.GetString(0), Ct, owner.Id);
+        Assert.Matches("^[0-9a-f]{64}$", Assert.Single(keys));
     }
 
     [Fact]
@@ -259,7 +304,7 @@ public class ImportTests
         {
             (await RunAsync(kit, other, Svc<ReadImport>(kit), new ImportQuery(view.Id))).Error,
             (await RunAsync(kit, other, Svc<ReadImport>(kit), new ImportQuery())).Error,
-            (await RunAsync(kit, other, Svc<TakeImport>(kit), view.Id)).Error,
+            (await RunAsync(kit, other, Svc<TakeImport>(kit), new TakeRequest(view.Id))).Error,
             (await RunAsync(kit, other, Svc<CancelImport>(kit), view.Id)).Error,
             (await RunAsync(kit, other, Svc<UndoImport>(kit), view.Id)).Error,
         })
@@ -268,7 +313,7 @@ public class ImportTests
         Assert.True(told.IsError);
         Assert.DoesNotContain("Made-up scale", told.Body!.ToJsonString());
 
-        await Run(kit, owner, Svc<TakeImport>(kit), view.Id);
+        await Run(kit, owner, Svc<TakeImport>(kit), new TakeRequest(view.Id));
         Assert.Equal(ErrorKind.NotFound, (await RunAsync(kit, other, Svc<UndoImport>(kit), view.Id)).Error!.Kind);
         Assert.Empty(await Entries(kit, other, "weight"));
         Assert.Single(await Entries(kit, owner, "weight"));
@@ -333,7 +378,7 @@ public class ImportTests
     }
 
     /// <summary>
-    /// A file is read as a stream. In the normal run it is about 20 MB of XML. HEALTH_BIG_IMPORT=1 makes it about 300 MB: run that alone with DOTNET_GCHeapHardLimit=0xC000000, the ceiling of the image, so a reader that
+    /// A file is read as a stream. In the normal run it is two months (<see cref="BigExport"/>). HEALTH_BIG_IMPORT=1 makes it six years, about a million records and 400 MB: run that alone with DOTNET_GCHeapHardLimit=0xC000000, the ceiling of the image, so a reader that
     /// kept the file would end with OutOfMemoryException.
     /// </summary>
     [Fact]
@@ -343,37 +388,32 @@ public class ImportTests
         await using var kit = await Start();
         var owner = await AddAsync(kit, "Owner");
         var path = Path.Combine(kit.DataFolder, "made-up.zip");
-        long unpacked = 0;
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
-        using (var writer = new StreamWriter(zip.CreateEntry("apple_health_export/export.xml", CompressionLevel.Fastest).Open(), new UTF8Encoding(false)))
-        {
-            var random = new Random(1);
-            var start = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
-            writer.Write(Xml("")[..^"</HealthData>\n".Length]);
-            for (var i = 0; unpacked < (big ? 300L : 20L) * 1024 * 1024; i++)
-            {
-                var at = start.AddMinutes(i).ToString("yyyy-MM-dd HH:mm:ss +0000", CultureInfo.InvariantCulture);
-                // one record in ten is one the app keeps, as heart rate fills most of a real export
-                var line = Rec(i % 10 == 0 ? "StepCount" : "HeartRate", at, random.Next(1, 200).ToString(CultureInfo.InvariantCulture), i % 10 == 0 ? "count" : "count/min", Watch);
-                unpacked += line.Length;
-                writer.Write(line);
-            }
-            writer.Write("</HealthData>\n");
-        }
+        var made = BigExport.Write(path, big ? 2190 : 60);
         await using var file = File.OpenRead(path);
         var id = await Run(kit, owner, Svc<StartImport>(kit), new ImportUpload(file));
-        long peak = 0;
+        long heap = 0, resident = 0;
+        using var process = Process.GetCurrentProcess();
         var clock = Stopwatch.StartNew();
         var reading = Task.Run(() => Svc<ImportRound>(kit).RunAsync(Ct), Ct);
         while (!reading.IsCompleted)
         {
-            peak = Math.Max(peak, GC.GetTotalMemory(false));
+            heap = Math.Max(heap, GC.GetTotalMemory(false));
+            process.Refresh();
+            resident = Math.Max(resident, process.WorkingSet64);
             await Task.WhenAny(reading, Task.Delay(50, Ct));
         }
         await reading;
+        var readSeconds = clock.Elapsed.TotalSeconds;
+        clock.Restart();
         var view = await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(id));
+        var previewSeconds = clock.Elapsed.TotalSeconds;
         Assert.Equal((ImportStates.Ready, (string?)null), (view.State, view.Error));
-        Assert.True(Assert.Single(view.Kinds).New > 0);
-        TestContext.Current.TestOutputHelper?.WriteLine($"XML {unpacked / 1048576} MB, ZIP {new FileInfo(path).Length / 1048576} MB, managed heap at most {peak / 1048576} MB, {clock.Elapsed.TotalSeconds:0} s");
+        Assert.Equal(["bp", "pulse", "sleep", "steps", "water", "weight", "workout"], view.Kinds.Select(k => k.Kind));
+        clock.Restart();
+        var counts = await Run(kit, owner, Svc<TakeImport>(kit), new TakeRequest(id));
+        var takeSeconds = clock.Elapsed.TotalSeconds;
+        Assert.Equal(view.Kinds.Sum(k => k.New), counts.Values.Sum());
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"records {made.Records}, XML {made.Bytes / 1048576} MB, ZIP {new FileInfo(path).Length / 1048576} MB; read {readSeconds:0.0} s, preview {previewSeconds:0.0} s, take {takeSeconds:0.0} s; managed heap at most {heap / 1048576} MB, working set of the test process at most {resident / 1048576} MB (peak {process.PeakWorkingSet64 / 1048576} MB); rows {string.Join(", ", counts.Select(c => c.Key + " " + c.Value))}"));
     }
 }

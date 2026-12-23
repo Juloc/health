@@ -17,11 +17,26 @@ public sealed class ImportRefused(string code) : Exception(code)
 /// <summary>The limits of a file: the upload, what comes out of the ZIP, unpacked bytes for each byte of the ZIP, the size of the list of the ZIP and the records that are kept.</summary>
 public sealed record ImportLimits(long MaxUpload = 500L * 1024 * 1024, long MaxUnpacked = 6L * 1024 * 1024 * 1024, int MaxRatio = 200, int MaxDirectoryBytes = 8 * 1024 * 1024, int MaxRecords = 8_000_000);
 
-/// <summary>What one import brings of one kind (<c>workout</c> is the training): the rows that are new, the rows that are there already, the days they span and the devices or apps they came from.</summary>
-public sealed record ImportKind(string Kind, int New, int AlreadyThere, DateOnly? From, DateOnly? To, IReadOnlyList<string> Sources);
+/// <summary>A point of a line: a day, its value and, for blood pressure, the lower one.</summary>
+public sealed record ImportPoint(DateOnly Day, decimal Value, decimal? Value2);
 
-/// <summary>One import run. <see cref="Kinds"/> is the preview while the state is <c>ready</c>, and what was taken afterwards.</summary>
-public sealed record ImportView(Guid Id, string State, string? Error, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset? TakenAt, DateTimeOffset? UndoneAt, DateOnly? From, DateOnly? To, IReadOnlyList<ImportKind> Kinds);
+/// <summary>A point of the weight course: from the file (new), or a value the person has already.</summary>
+public sealed record WeightPoint(DateOnly Day, decimal Value, bool FromFile);
+
+/// <summary>A value the file would bring, to show what it looks like. <see cref="Value"/> of a training is its minutes.</summary>
+public sealed record ImportExample(string Kind, string? Type, DateOnly Day, decimal Value, decimal? Value2, string? Source);
+
+/// <summary>
+/// What one import brings of one kind (<c>workout</c> is the training): the rows that are new, the rows that are there already, the days they span, the devices or apps they came from and a line of at most 30 points over the
+/// whole span of the import. After taking, <see cref="New"/> is what was taken and the rest is empty.
+/// </summary>
+public sealed record ImportKind(string Kind, int New, int AlreadyThere, DateOnly? From, DateOnly? To, IReadOnlyList<string> Sources, IReadOnlyList<ImportPoint> Line);
+
+/// <summary>
+/// One import run. <see cref="Kinds"/> is the preview while the state is <c>ready</c>, with the devices, examples and weight course of all of it, and what was taken afterwards.
+/// </summary>
+public sealed record ImportView(Guid Id, string State, string? Error, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset? TakenAt, DateTimeOffset? UndoneAt, DateOnly? From, DateOnly? To,
+    IReadOnlyList<ImportKind> Kinds, IReadOnlyList<string> Devices, IReadOnlyList<ImportExample> Examples, IReadOnlyList<WeightPoint> Weight);
 
 /// <summary>Where the uploaded files wait to be read: the folder <c>imports</c> of the data folder. The name is made from the run's id alone.</summary>
 public sealed record ImportFiles(string Folder)

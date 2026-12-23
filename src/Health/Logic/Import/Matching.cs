@@ -1,34 +1,54 @@
+using Base.Data;
 using Health.Entries;
+using Npgsql;
 
 namespace Health.Import;
 
+/// <summary>What an item of a file is to what the person has: new, there already, or a row that "undo the import" put in the bin and that the item brings back (<see cref="Back"/>, with its id).</summary>
+internal sealed record Match(Item Item, bool There, Guid? Back);
+
 /// <summary>
-/// "Is this item there already?", written once for the preview and for the taking. There is: a row of the person with the same identity (also in the bin); an identity the bin has removed after the person deleted it; and, for a
-/// single value or a training, a row with the same kind (or type), minute and number, whatever its source. A row that only "undo the import" put in the bin, unchanged, does not count: the item brings it back.
-/// The statements read <c>import_items i</c> and name the owner in <c>i.user_id</c> (DATA-03).
+/// "Is this item there already?", written once for the preview and for the taking, and in code so no statement compares values. There is: a row of the person with the same identity (also in the bin); an identity the bin has
+/// removed after the person deleted it; and, for a single value or a training, a row with the same kind (or type), minute and number, whatever its source. A row that only "undo the import" put in the bin, unchanged, does not
+/// count: the item brings it back. Every statement names the owner (DATA-03).
 /// </summary>
 internal static class Matching
 {
-    private static readonly string Counted = string.Join(", ", Kinds.All.Where(k => k.PerDay).Select(k => $"'{k.Key}'"));
+    private sealed record Row(Guid Id, string Kind, DateTimeOffset At, decimal Value, decimal? Value2, string? Key, bool Revivable);
 
-    /// <summary>The row <paramref name="row"/> went to the bin by "undo the import" and nobody changed it.</summary>
-    public static string Revivable(string row) => $"(coalesce({row}.deleted_at = {row}.undone_at, false) and not {row}.edited)";
+    private static long Minute(DateTimeOffset at) => at.UtcTicks / TimeSpan.TicksPerMinute;
 
-    private const string Gone = "exists (select 1 from import_gone g where g.user_id = i.user_id and g.external_key = i.external_key)";
+    public static async Task<List<Match>> OfAsync(ISqlRead sql, Guid person, IReadOnlyList<Item> items, CancellationToken ct)
+    {
+        if (items.Count == 0) return [];
+        var keys = items.Select(i => i.Key).ToArray();
+        var from = items.Min(i => i.At).ToUniversalTime().AddMinutes(-1);
+        var to = items.Max(i => i.At).ToUniversalTime().AddMinutes(1);
 
-    public static readonly string Entry = $"""
-        (exists (select 1 from entries e where e.user_id = i.user_id and e.external_key = i.external_key and not {Revivable("e")})
-         or (i.kind not in ({Counted}) and exists (select 1 from entries e where e.user_id = i.user_id and e.kind = i.kind and e.at >= date_trunc('minute', i.at) and e.at < date_trunc('minute', i.at) + interval '1 minute'
-             and e.value = i.value and e.value2 is not distinct from i.value2 and e.external_key is distinct from i.external_key and not {Revivable("e")}))
-         or {Gone})
-        """;
+        static Row Read(NpgsqlDataReader r)
+        {
+            DateTimeOffset? Time(int i) => r.IsDBNull(i) ? null : r.GetFieldValue<DateTimeOffset>(i);
+            var deleted = Time(6);
+            return new Row(r.GetGuid(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2), r.GetDecimal(3), r.IsDBNull(4) ? null : r.GetDecimal(4), r.IsDBNull(5) ? null : r.GetString(5),
+                deleted is not null && deleted == Time(7) && !r.GetBoolean(8));
+        }
 
-    public static readonly string Workout = $"""
-        (exists (select 1 from workouts w where w.user_id = i.user_id and w.external_key = i.external_key and not {Revivable("w")})
-         or exists (select 1 from workouts w where w.user_id = i.user_id and w.type = i.type and w.started_at >= date_trunc('minute', i.at) and w.started_at < date_trunc('minute', i.at) + interval '1 minute'
-             and w.external_key is distinct from i.external_key and not {Revivable("w")})
-         or {Gone})
-        """;
+        object?[] args = [person, keys, from, to];
+        var entries = await sql.QueryAsync("select id, kind, at, value, value2, external_key, deleted_at, undone_at, edited from entries where user_id = $1 and (external_key = any($2) or at between $3 and $4)", Read, ct, args);
+        var workouts = await sql.QueryAsync("select id, type, started_at, minutes::numeric, null::numeric, external_key, deleted_at, undone_at, edited from workouts where user_id = $1 and (external_key = any($2) or started_at between $3 and $4)", Read, ct, args);
+        var gone = (await sql.QueryAsync("select external_key from import_gone where user_id = $1 and external_key = any($2)", static r => r.GetString(0), ct, person, keys)).ToHashSet(StringComparer.Ordinal);
 
-    public static readonly string There = $"(case when i.kind = 'workout' then {Workout} else {Entry} end)";
+        var byKey = entries.Concat(workouts).Where(r => r.Key is not null).ToDictionary(r => r.Key!, StringComparer.Ordinal);
+        var values = entries.Where(r => !r.Revivable).ToLookup(r => (r.Kind, Minute(r.At), r.Value, r.Value2));
+        var trainings = workouts.Where(r => !r.Revivable).ToLookup(r => (r.Kind, Minute(r.At)));
+
+        return [.. items.Select(i =>
+        {
+            if (byKey.TryGetValue(i.Key, out var same)) return same.Revivable ? new Match(i, false, same.Id) : new Match(i, true, null);
+            var there = gone.Contains(i.Key) || (i.Kind == Item.Workout
+                ? trainings[(i.Type!, Minute(i.At))].Any()
+                : Kinds.Find(i.Kind)!.PerDay == false && values[(i.Kind, Minute(i.At), i.Value, i.Value2)].Any());
+            return new Match(i, there, null);
+        })];
+    }
 }
