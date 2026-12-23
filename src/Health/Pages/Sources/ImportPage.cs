@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Health.Entries;
@@ -12,9 +13,11 @@ namespace Health.Sources;
 /// </summary>
 [Page("/quellen/import/{id:guid}", Perms.Write, MaxBody = 4096)]
 [Budget(Calls = 2, Trips = 8)]      // the run with its preview (the items, what is there already, the person's weight)
-public sealed class ImportPage(ReadImport read, TakeImport take, CancelImport cancel) : Page
+public sealed class ImportPage(ReadImport read, TakeImport take, CancelImport cancel, TimeProvider? clock = null) : Page
 {
     public const string FormId = "take", KindField = "kind";
+
+    private const string UndoForm = "undo";
 
     private ImportView? _view;
 
@@ -69,6 +72,14 @@ public sealed class ImportPage(ReadImport read, TakeImport take, CancelImport ca
                     .. fresh > 0 ? (IComponent[])[new Button("import.take", ButtonKind.Primary) { IconName = Ic.Check, FormId = FormId, Name = "do", Value = "take" }] : [],
                     new Button("import.discard", ButtonKind.Quiet) { IconName = Ic.Trash, FormId = FormId, Name = "do", Value = "discard" },
                 ]) { Pill = true });
+                return;
+            case ImportStates.Taken:
+                page.Add(new ImportTaken(view));
+                if (view.TakenAt > (clock ?? TimeProvider.System).GetUtcNow() - Bin.Keep)
+                {
+                    page.Add(new Form(here + "/undo") { Id = UndoForm, Layout = "" });
+                    page.Add(new ActionBar(null, null, new Button("apple.undo", ButtonKind.Primary) { IconName = Ic.Refresh, FormId = UndoForm }) { Pill = true });
+                }
                 return;
             default:
                 page.Add(new Card(null, new El(Tag.P, new T("import." + view.State)), new LinkButton("/quellen", "sources.title", ButtonKind.Primary)));
