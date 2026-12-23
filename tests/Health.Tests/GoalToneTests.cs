@@ -1,4 +1,7 @@
+using System.Globalization;
+using Health.Entries;
 using Health.Goals;
+using static Health.Tests.ToolHarness;
 
 namespace Health.Tests;
 
@@ -28,4 +31,21 @@ public class GoalToneTests
     [InlineData(120, 0, 82, -4, true)]
     public void For_blood_pressure_neither_value_may_move_away(int upper, int upperChange, int lower, int lowerChange, bool closer) =>
         Assert.Equal(closer, new Goal("bp", Directions.Around, 120, 80).Closer(upper, upperChange, lower, lowerChange));
+
+    [Theory]
+    [InlineData("70", true)]        // the weight fell from 82 to 80, towards at most 70
+    [InlineData("90", false)]       // met before and after
+    public async Task The_page_of_a_kind_draws_the_change_in_the_good_colour_only_towards_the_goal(string target, bool good)
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var person = await AddAsync(kit, "Owner Example");
+        foreach (var (days, value) in new[] { (3, "82"), (2, "80") })
+            Assert.True((await RunAsync(kit, person, Svc<AddEntry>(kit), new EntryInput("weight", value, null, DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "12:00", null))).Ok);
+        Assert.True((await RunAsync(kit, person, Svc<SetGoal>(kit), new GoalInput("weight", "at_most", target))).Ok);
+
+        var html = await (await kit.Client.SendAsync(kit.Get("/kind/weight", person.Session), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(good, html.Contains("number-change down ok", StringComparison.Ordinal));
+        Assert.DoesNotContain("number-change down danger", html);
+    }
 }

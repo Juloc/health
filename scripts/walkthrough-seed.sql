@@ -46,11 +46,11 @@ from (select id from users order by created_at limit 1) as u, (values
   ('notes', 'note.shared', 'A note was shared with you', '', null, 'info', interval '2 days', now() - interval '1 day')
 ) as t(app, kind, title, body, link, level, ago, read_at);
 
--- Goals of the first person, so Heute shows "Ziele heute" and the page of a kind its goal line. Made-up values.
+-- Goals of the first person, so Heute shows "Ziele heute" and the page of a kind its goal line; the weight rises towards its goal, so its change is drawn in the good colour. Made-up values.
 insert into goals (user_id, kind, direction, target, target2)
 select u.id, g.kind, g.direction, g.target, g.target2
 from (select id from users order by created_at limit 1) as u,
-  (values ('steps', 'at_least', 8000, null::numeric), ('water', 'at_least', 2, null), ('weight', 'at_most', 79, null), ('bp', 'around', 120, 80)) as g(kind, direction, target, target2);
+  (values ('steps', 'at_least', 8000, null::numeric), ('water', 'at_least', 2, null), ('weight', 'at_least', 85, null), ('bp', 'around', 120, 80)) as g(kind, direction, target, target2);
 
 -- Routines of the first person: a daily one ticked today, one on some weekdays with a long name that wraps on a phone, one per week, a paused one; some ticks of earlier days for the week strip and the year grid. Made-up names.
 insert into routines (id, user_id, name, weekdays, per_week, active, position)
