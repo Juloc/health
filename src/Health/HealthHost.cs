@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Base.Accounts;
 using Base.Core;
@@ -75,7 +76,7 @@ public static class HealthHost
         // before anything is added or written: does the key of the data folder open what the database holds?
         var cfg = builder.Configuration;
         var found = KeyFit.Look(cfg["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection, cfg["BASE_DB_PASSWORD_FILE"],
-            new SecretBox(SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data")));
+            new SecretBox(KeyToLookWith(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data")));
         if (!found.Fits) return WrongKeyApp.Build(builder, found);
         WebApplication? built = null;
         var own = Definition(() => built!.Services.GetRequiredService<GoogleHealthClient>());
@@ -107,6 +108,15 @@ public static class HealthHost
         app.MapBase();
         return app;
     }
+
+    /// <summary>
+    /// The key the look at the start uses. The base makes a missing key file, which is right for a new installation and wrong for sealed data whose file is gone: a new file would stand where the lost one belongs, and the next
+    /// backup would keep it. So a missing file is not made here: a throwaway key opens nothing, sealed data then does not fit, and without sealed data the base makes the file as always.
+    /// </summary>
+    private static string KeyToLookWith(string? given, string folder) =>
+        string.IsNullOrWhiteSpace(given) && !File.Exists(Path.Combine(folder, SecretBox.KeyFileName))
+            ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            : SecretBox.ResolveKey(given, folder);
 
     /// <summary>
     /// Brings the schema up to date, writes the setup code to the log while there is no account, seals the rows that are still plain, then starts. With a key that does not fit the data it changes nothing and serves the one page that says so.

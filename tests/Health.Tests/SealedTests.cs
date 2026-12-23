@@ -568,7 +568,7 @@ public class SealedTests
         Assert.DoesNotContain(await DumpOf(alone), r => r.Item2.Contains("sealed-note-xyzzy", StringComparison.Ordinal) || r.Item2.Contains("sealed-medicine-plugh", StringComparison.Ordinal));
         await using (var restored = await Server.StartAsync(withFolder, copy.Path)) await Readable(restored, session);
 
-        // the database alone, in front of a new data folder with a new key
+        // the database alone, in front of an empty data folder
         var held = await DumpOf(alone);
         await using (var wrong = await Server.StartAsync(alone, empty.Path))
         {
@@ -584,9 +584,10 @@ public class SealedTests
             Assert.Equal(HttpStatusCode.ServiceUnavailable, posted.StatusCode);
         }
         Assert.Equal(held, await DumpOf(alone));       // nothing was written, nothing changed
+        Assert.False(File.Exists(Path.Combine(empty.Path, SecretBox.KeyFileName)));       // no new key stands where the lost one belongs
 
         // the right key file back into the folder
-        File.Copy(key, Path.Combine(empty.Path, SecretBox.KeyFileName), overwrite: true);
+        File.Copy(key, Path.Combine(empty.Path, SecretBox.KeyFileName));
         await using var again = await Server.StartAsync(alone, empty.Path);
         await Readable(again, session);
     }
@@ -610,6 +611,7 @@ public class SealedTests
         await using (var wrong = await Server.StartAsync(database, empty.Path))
             Assert.Equal(HttpStatusCode.ServiceUnavailable, (await wrong.GetAsync("/", session)).Status);
         Assert.Equal(held, await DumpOf(database));
+        Assert.False(File.Exists(Path.Combine(empty.Path, SecretBox.KeyFileName)));
 
         await using var right = await Server.StartAsync(database, data.Path);
         await using var after = NpgsqlDataSource.Create(database);
