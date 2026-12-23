@@ -13,8 +13,11 @@ public sealed class SealOldRows(DataSources data, RowSeal seal, ILogger<SealOldR
 
     private const long LockKey = 0x4845414C_5345414C; // "HEALSEAL"
 
-    /// <summary>A table: the columns that name a row (with their types), the plain columns, and the sealed text of one row read as keys then plain columns.</summary>
-    private sealed record Table(string Name, (string Column, string Type)[] Keys, string[] Plain, Func<RowSeal, NpgsqlDataReader, (object[] Keys, string Sealed)> Read);
+    /// <summary>
+    /// A table: the columns that name a row (with their types), of which the first <paramref name="Primary"/> are its primary key, the plain columns, and the sealed text of one row read as those names then the plain columns. A batch is written back
+    /// by the primary key alone (the read has locked the rows): any other condition lets stale statistics of a new column pick a plan that looks at every row once for every row of the batch.
+    /// </summary>
+    private sealed record Table(string Name, (string Column, string Type)[] Keys, int Primary, string[] Plain, Func<RowSeal, NpgsqlDataReader, (object[] Keys, string Sealed)> Read);
 
     private static decimal? Number(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetDecimal(i);
 
@@ -24,16 +27,16 @@ public sealed class SealOldRows(DataSources data, RowSeal seal, ILogger<SealOldR
 
     private static readonly Table[] Tables =
     [
-        new("entries", [("id", "uuid"), ("user_id", "uuid")], ["value", "value2", "note", "source_name"],
+        new("entries", [("id", "uuid"), ("user_id", "uuid")], 1, ["value", "value2", "note", "source_name"],
             static (seal, r) => ([r.GetGuid(0), r.GetGuid(1)], seal.Seal(Bindings.Entry(r.GetGuid(1), r.GetGuid(0)), new EntryPart(r.GetDecimal(2), Number(r, 3), Words(r, 4), Words(r, 5))))),
-        new("workouts", [("id", "uuid"), ("user_id", "uuid")], ["minutes", "distance_m", "note", "source_name"],
+        new("workouts", [("id", "uuid"), ("user_id", "uuid")], 1, ["minutes", "distance_m", "note", "source_name"],
             static (seal, r) => ([r.GetGuid(0), r.GetGuid(1)], seal.Seal(Bindings.Workout(r.GetGuid(1), r.GetGuid(0)), new WorkoutPart(r.GetInt32(2), Whole(r, 3), Words(r, 4), Words(r, 5))))),
-        new("goals", [("user_id", "uuid"), ("kind", "text")], ["target", "target2"],
+        new("goals", [("user_id", "uuid"), ("kind", "text")], 2, ["target", "target2"],
             static (seal, r) => ([r.GetGuid(0), r.GetString(1)], seal.Seal(Bindings.Goal(r.GetGuid(0), r.GetString(1)), new GoalPart(r.GetDecimal(2), Number(r, 3))))),
-        new("medicines", [("id", "uuid"), ("user_id", "uuid")], ["name", "dose", "note"],
+        new("medicines", [("id", "uuid"), ("user_id", "uuid")], 1, ["name", "dose", "note"],
             static (seal, r) => ([r.GetGuid(0), r.GetGuid(1)], seal.Seal(Bindings.Medicine(r.GetGuid(1), r.GetGuid(0)), new MedicinePart(r.GetString(2), Words(r, 3) ?? "", Words(r, 4) ?? "")))),
         // the minutes of a staged training are its value: the column "minutes" was never written
-        new("import_items", [("import_id", "uuid"), ("external_key", "text"), ("user_id", "uuid")], ["value", "value2", "minutes", "distance_m", "source_name"],
+        new("import_items", [("import_id", "uuid"), ("external_key", "text"), ("user_id", "uuid")], 2, ["value", "value2", "minutes", "distance_m", "source_name"],
             static (seal, r) => ([r.GetGuid(0), r.GetString(1), r.GetGuid(2)], seal.Seal(Bindings.Item(r.GetGuid(2), r.GetGuid(0), r.GetString(1)), new ItemPart(r.GetDecimal(3), Number(r, 4), Whole(r, 6), Words(r, 7))))),
     ];
 
@@ -69,24 +72,26 @@ public sealed class SealOldRows(DataSources data, RowSeal seal, ILogger<SealOldR
     private async Task<int> BatchAsync(NpgsqlConnection connection, Table table, int batch, CancellationToken ct)
     {
         await using var transaction = await connection.BeginTransactionAsync(ct);
-        var keys = table.Keys.Select(k => k.Column).ToArray();
+        var names = table.Keys.Select(k => k.Column).ToArray();
         var rows = new List<(object[] Keys, string Sealed)>();
-        await using (var read = connection.Cmd(transaction, $"select {string.Join(", ", keys.Concat(table.Plain))} from {table.Name} where sealed is null limit $1 for update", batch))
+        await using (var read = connection.Cmd(transaction, $"select {string.Join(", ", names.Concat(table.Plain))} from {table.Name} where sealed is null limit $1 for update", batch))
         await using (var reader = await read.ExecuteReaderAsync(ct))
             while (await reader.ReadAsync(ct)) rows.Add(table.Read(seal, reader));
         if (rows.Count == 0) return 0;
 
-        var arrays = string.Join(", ", table.Keys.Select((k, i) => $"${i + 1}::{k.Type}[]"));
+        var keys = names.Take(table.Primary).ToArray();
+        var arrays = string.Join(", ", table.Keys.Take(table.Primary).Select((k, i) => $"${i + 1}::{k.Type}[]"));
         await using (var write = connection.Cmd(transaction, $"""
             update {table.Name} t set sealed = s.sealed, {string.Join(", ", table.Plain.Select(c => c + " = null"))}
             from unnest({arrays}, ${keys.Length + 1}::text[]) as s({string.Join(", ", keys)}, sealed)
-            where {string.Join(" and ", keys.Select(k => $"t.{k} = s.{k}"))} and t.sealed is null
+            where {string.Join(" and ", keys.Select(k => $"t.{k} = s.{k}"))}
             """))
         {
             for (var i = 0; i < keys.Length; i++)
                 write.Parameters.Add(new NpgsqlParameter { Value = table.Keys[i].Type == "uuid" ? rows.Select(r => (Guid)r.Keys[i]).ToArray() : rows.Select(r => (string)r.Keys[i]).ToArray() });
             write.Parameters.Add(new NpgsqlParameter { Value = rows.Select(r => r.Sealed).ToArray() });
-            await write.ExecuteNonQueryAsync(ct);
+            // a row that is not written would be read again and again
+            if (await write.ExecuteNonQueryAsync(ct) != rows.Count) throw new InvalidOperationException($"Rows of {table.Name} could not be sealed; the server does not start.");
         }
         await connection.ExecAsync(transaction, "update sealing set unclean = true", ct);
         await transaction.CommitAsync(ct);
