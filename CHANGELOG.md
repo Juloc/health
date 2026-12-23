@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Values, notes, medicines, goals and the names of devices are sealed in the database: a copy of the database alone reads nothing. The key is the file `secret.key` in the data folder; back up both together, and without the key the values are lost. What was there before is sealed at the first start. If the key does not fit the data, the app says so on one page and changes nothing.
 - Body values by hand: weight, sleep, resting pulse, blood pressure, steps, water and mood; "Heute" shows the latest value of each kind with a small line of the last seven; the list of a kind with delete. Every entry is only ever seen by the person who wrote it.
 - A value is added and changed in a dialog; Delete is set apart in the dialog, moves the value to the bin and the message has Undo. What stays in the bin for 30 days is removed.
 - Heute shows each kind as one line at 375 px; the value stays at the end and does not wrap.

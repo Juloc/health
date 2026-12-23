@@ -15,7 +15,7 @@ Gesundheit is your own health record, kept on your own server: body values, trai
 - **Set your own goals.** For any kind: at least, at most or around a number (steps and water per day). The page of the kind says the goal in words; with a goal for steps or water, "Heute" shows a ring for today.
 - **Let your AI help.** An AI you connect (Settings, Access tokens) can record, list, sum up, change and delete your values, record your training, set your goals, add and tick your routines and keep your medicines and intakes like you can; writing and deleting ask you first unless you free them.
 - **Bring your values from Apple Health.** "Sources" takes the export file from your iPhone (Health app, your picture, "Export All Health Data"). You see first what is in it: how many values are new, from when and from which devices, and you choose the kinds. Nothing is added twice, what you typed stays, and for 30 days an import can be taken back. The file is deleted after it is read. Every value says where it came from.
-- **Keep it private.** Every value belongs to the person who wrote it.
+- **Keep it private.** Every value belongs to the person who wrote it. In the database your values, notes, medicines, goals and device names are sealed: whoever holds only the database, or a dump or backup of it, cannot read them.
 - **Use it like an app.** Install it on the home screen of your phone; it follows your light or dark setting and speaks German and English.
 
 ## Install
@@ -41,7 +41,12 @@ For anything but this machine, put a reverse proxy with HTTPS in front and set i
 
 **Update:** get the new version of the repository and run `docker compose up -d --build` again; the database is brought up to date at the start.
 
-**Backup:** everything worth keeping is in two volumes, `db` (the database) and `data` (the server's key file). Back up both.
+**Backup:** everything worth keeping is in two volumes, `db` (the database) and `data` (the server's key file `secret.key`). Back up both, **together**, and keep the backup as safe as the data: whoever has both can read it.
+
+- **The key is lost: the values are lost.** Nothing can open them without `secret.key`. There is no way around it and no second copy inside the app.
+- **Restoring:** put back the database and the data folder of the same moment. If the key does not fit the data, the app shows one page that says so and changes nothing; put the right `secret.key` into the data folder and restart.
+- **What stays readable in the database:** who a row belongs to, its kind, day and time, where it came from, a training's type, a medicine's days and times, whether an intake was taken, routines with their names and ticks, and how many values an import brought.
+- **After the update that brought the sealing:** the values that were there before are sealed at the first start. Backups made before that update, and the database's write-ahead log for a while after it, still hold them readable.
 
 ## More
 
