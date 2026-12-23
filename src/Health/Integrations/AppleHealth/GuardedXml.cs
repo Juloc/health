@@ -6,24 +6,37 @@ namespace Health.AppleHealth;
 
 /// <summary>
 /// The bytes of one XML entry of a ZIP as the reader may see them. It counts what really comes out (size and ratio), takes the DOCTYPE away before the XML reader sees it (Apple's export has an internal DTD, and some versions
-/// write a broken one) and refuses a single token of more than 1 MiB, so nothing grows without bound in memory. Forward only.
+/// write a broken one) and refuses a single token of more than 1 MiB, so nothing grows without bound in memory: a comment and a processing instruction are one token, whatever stands in them. CDATA (an Apple export has
+/// none, and its content could be anything) and any other encoding than UTF-8 are refused. Every read looks at the token, so a stop is seen while reading. With <c>probe</c> it ends after 1 MiB and leaves CDATA to the
+/// reading itself. Forward only.
 /// </summary>
 internal sealed class GuardedXml : Stream
 {
-    private const int PrologBytes = 256 * 1024, TokenBytes = 1024 * 1024, RatioFrom = 10 * 1024 * 1024;
+    private const int PrologBytes = 256 * 1024, TokenBytes = 1024 * 1024, RatioFrom = 10 * 1024 * 1024, ProbeBytes = 1024 * 1024;
+
+    // where the bytes stand: in markup or text, behind "<", "<!" or "<!-", in a comment (and its closing "-", "--"), in a processing instruction (and its "?")
+    private enum At { Markup, Open, Bang, BangDash, Comment, CommentDash, CommentEnd, Instruction, InstructionEnd }
 
     private readonly Stream _inner;
     private readonly ImportLimits _limits;
     private readonly long _packed;
+    private readonly CancellationToken _ct;
+    private readonly bool _probe;
     private byte[]? _head;
     private int _headAt;
-    private long _out, _sinceTag;
+    private long _out, _token;
+    private At _at;
 
-    public GuardedXml(Stream inner, long packed, ImportLimits limits) => (_inner, _packed, _limits) = (inner, packed, limits);
+    public GuardedXml(Stream inner, long packed, ImportLimits limits, CancellationToken ct, bool probe = false) => (_inner, _packed, _limits, _ct, _probe) = (inner, packed, limits, ct, probe);
 
     public override int Read(Span<byte> buffer)
     {
-        _head ??= Prolog();
+        if (_head is null)
+        {
+            _head = Prolog();
+            // the token is counted in what the reader sees: the DTD that was taken away may be broken in any way
+            Scan(_head);
+        }
         if (_headAt < _head.Length)
         {
             var n = Math.Min(buffer.Length, _head.Length - _headAt);
@@ -31,22 +44,62 @@ internal sealed class GuardedXml : Stream
             _headAt += n;
             return n;
         }
-        return Counted(buffer);
+        var read = Counted(buffer);
+        Scan(buffer[..read]);
+        return read;
     }
 
     public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
     private int Counted(Span<byte> buffer)
     {
+        _ct.ThrowIfCancellationRequested();
+        if (_probe) buffer = buffer[..(int)Math.Min(buffer.Length, ProbeBytes - _out)];
+        if (buffer.Length == 0) return 0;
         var n = _inner.Read(buffer);
         _out += n;
         if (_out > _limits.MaxUnpacked) throw new ImportRefused(ImportRefused.TooLarge);
         if (_out > RatioFrom && _out / _limits.MaxRatio > _packed) throw new ImportRefused(ImportRefused.Ratio);
-        // "<" cannot stand in an attribute value, so the bytes since the last one bound what the reader holds at once
-        var last = buffer[..n].LastIndexOf((byte)'<');
-        _sinceTag = last < 0 ? _sinceTag + n : n - last;
-        if (_sinceTag > TokenBytes) throw new ImportRefused(ImportRefused.Broken);
         return n;
+    }
+
+    // counts the bytes of the token at hand. "<" starts a new one only outside a comment or instruction; it cannot stand in an attribute value or in text.
+    private void Scan(ReadOnlySpan<byte> bytes)
+    {
+        // no byte of UTF-8 text is zero; UTF-16 and UTF-32 would pass unseen by what follows
+        if (bytes.Contains((byte)0)) throw new ImportRefused(ImportRefused.Broken);
+        for (var i = 0; i < bytes.Length;)
+        {
+            if (_at is At.Markup or At.Comment or At.Instruction)
+            {
+                var found = bytes[i..].IndexOf(_at == At.Markup ? (byte)'<' : _at == At.Comment ? (byte)'-' : (byte)'?');
+                _token += found < 0 ? bytes.Length - i : found + 1;
+                if (_token > TokenBytes) throw new ImportRefused(ImportRefused.Broken);
+                if (found < 0) return;
+                i += found + 1;
+                if (_at == At.Markup) { _token = 1; _at = At.Open; }
+                else _at = _at == At.Comment ? At.CommentDash : At.InstructionEnd;
+                continue;
+            }
+            var b = (char)bytes[i++];
+            _token++;
+            // "<![" outside a comment is CDATA
+            if (_at == At.Bang && b == '[' && !_probe) throw new ImportRefused(ImportRefused.Broken);
+            _at = (_at, b) switch
+            {
+                (At.Open, '!') => At.Bang,
+                (At.Open, '?') => At.Instruction,
+                (At.Bang, '-') => At.BangDash,
+                (At.BangDash, '-') => At.Comment,
+                (At.CommentDash, '-') or (At.CommentEnd, '-') => At.CommentEnd,
+                (At.CommentEnd, '>') => At.Markup,
+                (At.CommentDash, _) or (At.CommentEnd, _) => At.Comment,
+                (At.InstructionEnd, '>') => At.Markup,
+                (At.InstructionEnd, '?') => At.InstructionEnd,
+                (At.InstructionEnd, _) => At.Instruction,
+                _ => At.Markup,
+            };
+        }
     }
 
     // the start of the file without its DOCTYPE

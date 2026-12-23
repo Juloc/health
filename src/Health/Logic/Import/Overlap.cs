@@ -34,5 +34,7 @@ internal sealed class Coverage
         return 1m - (decimal)covered / (to - from);
     }
 
+    public int Count => _spans.Count;
+
     public long Length => _spans.Sum(s => s.To - s.From);
 }
