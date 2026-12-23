@@ -131,7 +131,7 @@ internal static class ExportReader
         var type = xml.GetAttribute("workoutActivityType") switch
         {
             Activity + "Running" => "run",
-            Activity + "Walking" => "walk",
+            Activity + "Walking" or Activity + "Hiking" => "walk",       // the same type as a hike from Google, so one hike never stands twice
             Activity + "Cycling" => "bike",
             Activity + "TraditionalStrengthTraining" or Activity + "FunctionalStrengthTraining" => "strength",
             Activity + "Swimming" => "swim",

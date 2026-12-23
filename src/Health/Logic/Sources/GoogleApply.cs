@@ -23,7 +23,7 @@ internal sealed record GoogleChanges(int Added, int Changed, int Removed, int Un
 /// <item>With <paramref name="remove"/> a fetched value of these days that Google no longer holds goes to the bin; only when every point was understood. It is marked as moved by the app, so it comes back when Google has it again.</item>
 /// <item>A value the person deleted stays deleted. A row whose sealed part cannot be opened is never written over, never removed and counts as nothing.</item>
 /// <item>Every row carries the number of the account it came from. Only rows of the account that is connected are changed or removed; where a former account has a value of the kind on that day, or a training of that time, this one adds nothing.</item>
-/// <item>A training is not added beside one of the same time that the person typed or changed: the person's one wins.</item>
+/// <item>A training is not added beside one of the same time that the person typed or changed (the person's one wins), or beside one of the same type from the Apple file.</item>
 /// </list>
 /// </summary>
 internal static class GoogleApply
@@ -101,7 +101,7 @@ internal static class GoogleApply
         return new(added, changed, removed, unreadable);
     }
 
-    // whether an item would stand beside what is there for good: a value of the kind on its day from a former account; a training of its time from a former account, or one the person typed or changed
+    // whether an item would stand beside what is there for good: a value of the kind on its day from a former account; a training of its time from a former account, one the person typed or changed, or one of its type from the Apple file
     private static async Task<Func<DateOnly, DateTimeOffset, decimal, string?, bool>> BesideAsync(SqlTx tx, RowSeal seal, Guid person, int account, string kind, IReadOnlyList<GoogleItem> items, CancellationToken ct)
     {
         DateOnly from = items.Min(i => i.Day), to = items.Max(i => i.Day);
@@ -116,8 +116,8 @@ internal static class GoogleApply
             select id, type, started_at, day, sealed, minutes, distance_m, source_name, external_key, deleted_at, undone_at, edited, source, google_account
             from workouts where user_id = $1 and deleted_at is null and day >= $2 and day <= $3
             """, r => (Held: row(r), Source: r.GetString(12), Account: r.IsDBNull(13) ? (int?)null : r.GetInt32(13)), ct, person, from.AddDays(-1), to.AddDays(1));
-        var kept = trainings.Where(t => t.Source == "hand" || t.Held.Edited || (t.Source == "google" && t.Account != account)).ToList();
-        return (_, at, minutes, type) => kept.Any(t => Beside(at, minutes, t.Held));
+        var others = trainings.Where(t => !(t.Source == "google" && t.Account == account && !t.Held.Edited)).ToList();
+        return (_, at, minutes, type) => others.Any(t => (t.Source != "apple" || t.Held.Edited || t.Held.Type == type) && Beside(at, minutes, t.Held));
     }
 
     // whether the two stretches share time; a row that cannot be opened has no length

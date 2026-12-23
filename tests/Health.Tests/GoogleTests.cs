@@ -745,6 +745,20 @@ public class GoogleTests
     }
 
     [Fact]
+    public async Task One_hike_from_the_apple_file_and_from_google_stands_once()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        var a = w.Google.Account("account-a");
+        a.Exercise.Add(FakeHealth.ExercisePoint(At(Ago(2), 10, 3), 58, "HIKING", name: "h1"));
+        Assert.True((await w.ConnectAsync(w.Anna, "account-a")).Ok);
+        await ImportAsync(w, $" <Workout workoutActivityType=\"HKWorkoutActivityTypeHiking\" duration=\"60\" durationUnit=\"min\" sourceName=\"Made-up watch\" startDate=\"{At(Ago(2), 10):yyyy-MM-dd HH:mm:ss} +0000\" endDate=\"{At(Ago(2), 11):yyyy-MM-dd HH:mm:ss} +0000\"/>\n");
+        await w.RunAsync();
+
+        Assert.Equal(1, await TrainingsAsync(w));
+        Assert.Equal("walk", await w.ScalarAsync<string>("select type from workouts where user_id = $1", w.Anna.Id));
+    }
+
+    [Fact]
     public async Task The_requests_of_a_person_are_at_most_two_a_second()
     {
         var limits = new GoogleHealthLimits();
