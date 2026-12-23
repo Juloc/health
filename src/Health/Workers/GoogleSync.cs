@@ -40,7 +40,7 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
 
     public const string Kind = "google.reconnect", Link = GoogleProvider.ReturnPath, TitleKey = "google.notify_reconnect";
 
-    private sealed record Row(string[] Kinds, DateOnly? FirstDay, DateOnly? BackTo, DateTimeOffset? LastOkAt, int FailStreak, string? Zone, string? Device);
+    private sealed record Row(string[] Kinds, DateOnly? FirstDay, DateOnly? BackTo, DateTimeOffset? LastOkAt, int FailStreak, string? Zone, string? Device, int? AccountNo, string? Account);
 
     /// <summary>The lease of this run is gone: it writes nothing more.</summary>
     private sealed class Stopped : Exception;
@@ -81,12 +81,21 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
         var rows = await db.QueryAsync("""
             select kinds, first_day, back_to, last_ok_at, fail_streak,
               (select value::text from user_settings t where t.user_id = s.user_id and t.key = 'zone'),
-              (select value::text from user_settings t where t.user_id = s.user_id and t.key = 'zone_device')
+              (select value::text from user_settings t where t.user_id = s.user_id and t.key = 'zone_device'),
+              account_no,
+              (select account_label from outside_accounts a where a.user_id = s.user_id and a.provider = 'google')
             from google_sync s where user_id = $1 and lease = $2
             """, static r => new Row(r.GetFieldValue<string[]>(0), r.IsDBNull(1) ? null : r.GetFieldValue<DateOnly>(1), r.IsDBNull(2) ? null : r.GetFieldValue<DateOnly>(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3),
-                r.GetInt32(4), Value(r, 5), Value(r, 6)), ct, person, lease);
-        if (rows.Count == 0) return;
+                r.GetInt32(4), Value(r, 5), Value(r, 6), r.IsDBNull(7) ? null : r.GetInt32(7), r.IsDBNull(8) ? null : r.GetString(8)), ct, person, lease);
+        if (rows.Count == 0 || rows[0].Account is not { } connected) return;
         var row = rows[0];
+        var account = await GoogleState.AccountAsync(db, person, connected, ct);
+        if (row.AccountNo != account)
+        {
+            // another account than the reading so far was made with: it begins anew, and writes only its own rows
+            await db.ExecAsync("update google_sync set account_no = $3, first_day = null, back_to = null, last_ok_at = null where user_id = $1 and lease = $2", ct, person, lease, account);
+            row = row with { FirstDay = null, BackTo = null, LastOkAt = null };
+        }
         var total = GoogleChanges.None;
         var brought = new HashSet<string>(StringComparer.Ordinal);
         string? error = null;
@@ -96,7 +105,7 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
             var today = Day(started, zone);
             var first = row.FirstDay ?? today.AddDays(-FirstDays);
             var session = new Session(person, tokens, client);
-            var reader = new GoogleHealthReader(person, zone, started, client.Limits.MaxPages);
+            var reader = new GoogleHealthReader(person, account, zone, started, client.Limits.MaxPages);
 
             async Task PieceAsync(DateOnly from, DateOnly to, DateOnly? removeFrom)
             {
@@ -104,7 +113,7 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
                 {
                     var reading = await reader.ReadAsync(session, kind, from, to, ct);
                     (DateOnly, DateOnly)? remove = removeFrom is { } since && since <= to ? (since > from ? since : from, to) : null;
-                    var changes = await ApplyAsync(person, lease, kind, reading, remove, ct);
+                    var changes = await ApplyAsync(person, lease, (account, connected), kind, reading, remove, ct);
                     if (changes.Added + changes.Changed + changes.Removed > 0) brought.Add(kind);
                     total += changes;
                 }
@@ -148,7 +157,7 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
         await FinishAsync(person, lease, started, row.FailStreak, total, brought, error, ct);
     }
 
-    private async Task<GoogleChanges> ApplyAsync(Guid person, Guid lease, string kind, GoogleReading reading, (DateOnly, DateOnly)? remove, CancellationToken ct)
+    private async Task<GoogleChanges> ApplyAsync(Guid person, Guid lease, (int No, string Label) account, string kind, GoogleReading reading, (DateOnly, DateOnly)? remove, CancellationToken ct)
     {
         var now = time.GetUtcNow();
         await using var tx = await SqlTx.BeginAsync(db, ct);
@@ -156,7 +165,9 @@ public sealed class GoogleSyncRound(NpgsqlDataSource db, OutsideTokens tokens, O
         var mine = await tx.QueryAsync("update google_sync set lease_until = $3 where user_id = $1 and lease = $2 returning kinds", static r => r.GetFieldValue<string[]>(0), ct, person, lease, now + Lease);
         if (mine.Count == 0) throw new Stopped();
         if (!mine[0].Contains(kind)) return GoogleChanges.None;
-        var changes = await GoogleApply.RunAsync(tx, seal, person, kind, reading, remove, now, ct);
+        // what was read belongs to the account the run began with: after a connect of another one nothing of it is written
+        if ((await tx.QueryAsync("select 1 from outside_accounts where user_id = $1 and provider = 'google' and account_label = $2 for share", static _ => 1, ct, person, account.Label)).Count == 0) throw new Stopped();
+        var changes = await GoogleApply.RunAsync(tx, seal, person, account.No, kind, reading, remove, now, ct);
         await tx.CommitAsync(ct);
         return changes;
     }

@@ -25,7 +25,7 @@ internal interface IGoogleCall
 /// </list>
 /// A day is the person's local day as the device saw it. Every number is checked against the range of its kind. A missing field never breaks a read; a point that cannot be understood marks the reading as not complete, so nothing is taken for gone.
 /// </summary>
-internal sealed class GoogleHealthReader(Guid person, TimeZoneInfo zone, DateTimeOffset now, int maxPages)
+internal sealed class GoogleHealthReader(Guid person, int account, TimeZoneInfo zone, DateTimeOffset now, int maxPages)
 {
     private const int RankWorn = 0, RankPhone = 1, RankOther = 2;
 
@@ -51,7 +51,8 @@ internal sealed class GoogleHealthReader(Guid person, TimeZoneInfo zone, DateTim
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    private string Key(string kind, string? source, string start, string end) => Item.Identity(person, "google:" + kind, source, start, end);
+    // the identity is per account: two accounts never share one
+    private string Key(string kind, string? source, string start, string end) => Item.Identity(person, $"google:{account}:{kind}", source, start, end);
 
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 

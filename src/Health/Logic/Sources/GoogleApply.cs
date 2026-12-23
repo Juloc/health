@@ -22,13 +22,14 @@ internal sealed record GoogleChanges(int Added, int Changed, int Removed, int Un
 /// <item>A new one is added unless it is there already (<see cref="Matching"/>: the same minute and number, or a training of the same type and minute) or the person deleted it.</item>
 /// <item>With <paramref name="remove"/> a fetched value of these days that Google no longer holds goes to the bin; only when every point was understood. It is marked as moved by the app, so it comes back when Google has it again.</item>
 /// <item>A value the person deleted stays deleted. A row whose sealed part cannot be opened is never written over, never removed and counts as nothing.</item>
+/// <item>Every row carries the number of the account it came from. Only rows of the account that is connected are changed or removed; where a former account has a value of the kind on that day, or a training of that time, this one adds nothing.</item>
 /// </list>
 /// </summary>
 internal static class GoogleApply
 {
     private sealed record Held(Guid Id, string? Type, DateTimeOffset At, DateOnly Day, decimal? Value, int? Distance, string? Source, string? Note, string Key, bool Deleted, bool ByApp, bool Edited, bool Unreadable);
 
-    public static async Task<GoogleChanges> RunAsync(SqlTx tx, RowSeal seal, Guid person, string kind, GoogleReading reading, (DateOnly From, DateOnly To)? remove, DateTimeOffset now, CancellationToken ct)
+    public static async Task<GoogleChanges> RunAsync(SqlTx tx, RowSeal seal, Guid person, int account, string kind, GoogleReading reading, (DateOnly From, DateOnly To)? remove, DateTimeOffset now, CancellationToken ct)
     {
         var training = kind == GoogleKinds.Workout;
         var removed = 0;
@@ -38,9 +39,9 @@ internal static class GoogleApply
         if (remove is { } days && reading.Complete)
         {
             var sql = training
-                ? "select id, type, started_at, day, sealed, minutes, distance_m, source_name, external_key, deleted_at, undone_at, edited from workouts where user_id = $1 and source = 'google' and day >= $2 and day <= $3 and deleted_at is null and not edited and not (external_key = any($4)) for update"
-                : "select id, null::text, at, day, sealed, value, null::int, source_name, external_key, deleted_at, undone_at, edited from entries where user_id = $1 and source = 'google' and kind = $5 and day >= $2 and day <= $3 and deleted_at is null and not edited and not (external_key = any($4)) for update";
-            object?[] args = training ? [person, days.From, days.To, reading.Seen.ToArray()] : [person, days.From, days.To, reading.Seen.ToArray(), kind];
+                ? "select id, type, started_at, day, sealed, minutes, distance_m, source_name, external_key, deleted_at, undone_at, edited from workouts where user_id = $1 and source = 'google' and google_account = $5 and day >= $2 and day <= $3 and deleted_at is null and not edited and not (external_key = any($4)) for update"
+                : "select id, null::text, at, day, sealed, value, null::int, source_name, external_key, deleted_at, undone_at, edited from entries where user_id = $1 and source = 'google' and google_account = $5 and kind = $6 and day >= $2 and day <= $3 and deleted_at is null and not edited and not (external_key = any($4)) for update";
+            object?[] args = training ? [person, days.From, days.To, reading.Seen.ToArray(), account] : [person, days.From, days.To, reading.Seen.ToArray(), account, kind];
             var gone = await tx.QueryAsync(sql, Row(seal, person, training), ct, args);
             unreadable += gone.Count(h => h.Unreadable);
             var ids = gone.Where(h => !h.Unreadable).Select(h => h.Id).ToArray();
@@ -55,6 +56,7 @@ internal static class GoogleApply
                 : "select id, null::text, at, day, sealed, value, null::int, source_name, external_key, deleted_at, undone_at, edited from entries where user_id = $1 and external_key = any($2) for update",
             Row(seal, person, training), ct, person, keys)).ToDictionary(h => h.Key, StringComparer.Ordinal);
 
+        var former = await FormerAsync(tx, seal, person, account, kind, reading.Items, ct);
         var changed = 0;
         var added = 0;
         // the values of a whole day have no moment of their own: it moves with every reading and is not a change
@@ -63,7 +65,7 @@ internal static class GoogleApply
         foreach (var item in reading.Items)
         {
             if (!held.TryGetValue(item.Key, out var row)) { fresh.Add(item); continue; }
-            if (row.Edited || (row.Deleted && !row.ByApp)) continue;
+            if (row.Edited || (row.Deleted && !row.ByApp) || (row.Deleted && former(item.Day, item.At, item.Value))) continue;
             if (row.Unreadable) { unreadable++; continue; }
             var same = row.Value == item.Value && row.Distance == item.Distance && row.Source == item.Source && row.Day == item.Day && row.Type == item.Type && (!timed || row.At == item.At.ToUniversalTime());
             if (same && !row.Deleted) continue;
@@ -83,19 +85,38 @@ internal static class GoogleApply
         foreach (var match in matches.Where(m => !m.There && m.Back is null))
         {
             var item = match.Item;
+            if (former(item.Day, item.At, item.Value)) continue;
             var id = Ids.New();
             added += training
                 ? await tx.ExecAsync("""
-                    insert into workouts (id, user_id, type, started_at, day, sealed, source, external_key, created_by, updated_by)
-                    values ($1, $2, $3, $4, $5, $6, 'google', $7, $2, $2) on conflict (user_id, external_key) where external_key is not null do nothing
-                    """, ct, id, person, item.Type, item.At.ToUniversalTime(), item.Day, seal.Seal(Bindings.Workout(person, id), new WorkoutPart((int)item.Value, item.Distance, Source: item.Source)), item.Key)
+                    insert into workouts (id, user_id, type, started_at, day, sealed, source, external_key, google_account, created_by, updated_by)
+                    values ($1, $2, $3, $4, $5, $6, 'google', $7, $8, $2, $2) on conflict (user_id, external_key) where external_key is not null do nothing
+                    """, ct, id, person, item.Type, item.At.ToUniversalTime(), item.Day, seal.Seal(Bindings.Workout(person, id), new WorkoutPart((int)item.Value, item.Distance, Source: item.Source)), item.Key, account)
                 : await tx.ExecAsync("""
-                    insert into entries (id, user_id, kind, at, day, sealed, source, external_key, created_by, updated_by)
-                    values ($1, $2, $3, $4, $5, $6, 'google', $7, $2, $2) on conflict (user_id, external_key) where external_key is not null do nothing
-                    """, ct, id, person, item.Kind, item.At.ToUniversalTime(), item.Day, seal.Seal(Bindings.Entry(person, id), new EntryPart(item.Value, Source: item.Source)), item.Key);
+                    insert into entries (id, user_id, kind, at, day, sealed, source, external_key, google_account, created_by, updated_by)
+                    values ($1, $2, $3, $4, $5, $6, 'google', $7, $8, $2, $2) on conflict (user_id, external_key) where external_key is not null do nothing
+                    """, ct, id, person, item.Kind, item.At.ToUniversalTime(), item.Day, seal.Seal(Bindings.Entry(person, id), new EntryPart(item.Value, Source: item.Source)), item.Key, account);
         }
         return new(added, changed, removed, unreadable);
     }
+
+    // whether an item would stand beside what a former account brought: a value of the kind on its day, or a training of its time
+    private static async Task<Func<DateOnly, DateTimeOffset, decimal, bool>> FormerAsync(SqlTx tx, RowSeal seal, Guid person, int account, string kind, IReadOnlyList<GoogleItem> items, CancellationToken ct)
+    {
+        DateOnly from = items.Min(i => i.Day), to = items.Max(i => i.Day);
+        if (kind != GoogleKinds.Workout)
+        {
+            var days = (await tx.QueryAsync("select day from entries where user_id = $1 and source = 'google' and google_account <> $2 and kind = $3 and deleted_at is null and day >= $4 and day <= $5",
+                static r => r.GetFieldValue<DateOnly>(0), ct, person, account, kind, from, to)).ToHashSet();
+            return (day, _, _) => days.Contains(day);
+        }
+        var trainings = await tx.QueryAsync("select id, type, started_at, day, sealed, minutes, distance_m, source_name, external_key, deleted_at, undone_at, edited from workouts where user_id = $1 and source = 'google' and google_account <> $2 and deleted_at is null and day >= $3 and day <= $4",
+            Row(seal, person, training: true), ct, person, account, from.AddDays(-1), to.AddDays(1));
+        return (_, at, minutes) => trainings.Any(t => Beside(at, minutes, t));
+    }
+
+    // whether the two stretches share time; a row that cannot be opened has no length
+    private static bool Beside(DateTimeOffset at, decimal minutes, Held row) => at < row.At.AddMinutes((double)(row.Value ?? 0m)) && row.At < at.AddMinutes((double)minutes);
 
     private static string Table(bool training) => training ? "workouts" : "entries";
 

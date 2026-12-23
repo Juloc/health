@@ -661,6 +661,47 @@ public class GoogleTests
         Assert.Equal(2, await LiveAsync(w, "steps"));
     }
 
+    private static Task<long> TrainingsAsync(GoogleWorld w) => w.CountAsync("select count(*) from workouts where user_id = $1 and deleted_at is null", w.Anna.Id);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Another_account_never_overwrites_or_bins_what_the_former_one_brought(bool disconnectFirst)
+    {
+        await using var w = await ConnectedAsync();
+        await w.RunAsync();
+        var b = w.Google.Account("account-b");
+        b.Steps[Ago(2)] = 111;          // a day the former account has a value for
+        b.Steps[Ago(1)] = 222;          // a day it has none for
+        b.Exercise.Add(FakeHealth.ExercisePoint(At(Ago(2), 17, 10), 20, "BIKING", name: "b1"));       // beside the former account's run
+        if (disconnectFirst) Assert.True((await RunAsync(w.Kit, w.Anna, Svc<DisconnectGoogle>(w.Kit), new GoogleDisconnect("keep"))).Ok);
+        Assert.True((await w.ConnectAsync(w.Anna, "account-b")).Ok);
+        await w.RunAsync();
+
+        Assert.Equal([(Ago(1), 222m, "google"), (Ago(2), 8765m, "google"), (Ago(40), 4321m, "google")], await w.ValuesAsync(w.Anna, "steps"));
+        Assert.Equal([(Ago(2), 81.4m, "google")], await w.ValuesAsync(w.Anna, "weight"));
+        Assert.Equal(1, await LiveAsync(w, "sleep"));
+        Assert.Equal(1, await TrainingsAsync(w));
+
+        // the account connected now changes and loses its own
+        b.Steps[Ago(1)] = 333;
+        await w.AgainAsync(w.Anna);
+        Assert.Equal((Ago(1), 333m, "google"), (await w.ValuesAsync(w.Anna, "steps"))[0]);
+        b.Steps.Remove(Ago(1));
+        await w.AgainAsync(w.Anna);
+        Assert.Equal([(Ago(2), 8765m, "google"), (Ago(40), 4321m, "google")], await w.ValuesAsync(w.Anna, "steps"));
+
+        // back to the first account: its own values are changed and removed as before
+        var a = w.Google.Account("account-a");
+        a.Steps[Ago(2)] = 9000;
+        a.Weight.Clear();
+        if (disconnectFirst) Assert.True((await RunAsync(w.Kit, w.Anna, Svc<DisconnectGoogle>(w.Kit), new GoogleDisconnect("keep"))).Ok);
+        Assert.True((await w.ConnectAsync(w.Anna, "account-a")).Ok);
+        await w.RunAsync();
+        Assert.Equal((Ago(2), 9000m, "google"), (await w.ValuesAsync(w.Anna, "steps"))[0]);
+        Assert.Equal(0, await LiveAsync(w, "weight"));
+    }
+
     [Fact]
     public async Task The_requests_of_a_person_are_at_most_two_a_second()
     {

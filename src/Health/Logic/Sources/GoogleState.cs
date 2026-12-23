@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Base.Accounts;
 using Base.Core;
 using Base.Data;
@@ -41,14 +43,21 @@ internal static class GoogleState
         };
     }
 
-    /// <summary>
-    /// After a connect was finished: the person's row is there, due now, with the error and the notification of an earlier connection forgotten. A connect of another account reads the first year again.
-    /// </summary>
-    public static Task ConnectedAsync(Npgsql.NpgsqlDataSource db, Guid person, bool otherAccount, DateTimeOffset now, CancellationToken ct) => db.ExecAsync("""
+    /// <summary>After a connect was finished: the person's row is there, due now, with the error and the notification of an earlier connection forgotten.</summary>
+    public static Task ConnectedAsync(Npgsql.NpgsqlDataSource db, Guid person, DateTimeOffset now, CancellationToken ct) => db.ExecAsync("""
         insert into google_sync (user_id, next_run_at) values ($1, $2)
-        on conflict (user_id) do update set next_run_at = $2, lease = null, lease_until = null, last_error = null, fail_streak = 0, told_reconnect = false,
-            first_day = case when $3 then null else google_sync.first_day end, back_to = case when $3 then null else google_sync.back_to end, last_ok_at = case when $3 then null else google_sync.last_ok_at end
-        """, ct, person, now, otherAccount);
+        on conflict (user_id) do update set next_run_at = $2, lease = null, lease_until = null, last_error = null, fail_streak = 0, told_reconnect = false
+        """, ct, person, now);
+
+    /// <summary>
+    /// The person's own number of the account Google calls <paramref name="id"/>: the same account gets the same number for ever, another one the next. The rows a fetch writes carry it, so one account never changes what another one brought.
+    /// </summary>
+    public static async Task<int> AccountAsync(Npgsql.NpgsqlDataSource db, Guid person, string id, CancellationToken ct)
+    {
+        var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(person.ToString("N") + "\n" + id)));
+        await db.ExecAsync("insert into google_accounts (user_id, no, fingerprint) select $1, coalesce(max(no), 0) + 1, $2 from google_accounts where user_id = $1 on conflict do nothing", ct, person, fingerprint);
+        return (await db.QueryAsync("select no from google_accounts where user_id = $1 and fingerprint = $2", static r => r.GetInt32(0), ct, person, fingerprint))[0];
+    }
 
     /// <summary>A connect that did not happen, with the code the card says (the person never set up the app "Google Health").</summary>
     public static Task NoteAsync(Npgsql.NpgsqlDataSource db, Guid person, string code, DateTimeOffset now, CancellationToken ct) => db.ExecAsync("""

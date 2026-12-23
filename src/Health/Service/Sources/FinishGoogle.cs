@@ -28,7 +28,7 @@ public sealed class FinishGoogle(OutsideConnect connect, OutsideRegistry registr
             await GoogleState.NoteAsync(db, c.UserId, GoogleCodes.NotLinked, now, c.Ct);
             return Error.Conflict(GoogleCodes.NotLinked, "Set up the app Google Health on your phone first.");
         }
-        await GoogleState.ConnectedAsync(db, c.UserId, done.Value.Switched, now, c.Ct);
+        await GoogleState.ConnectedAsync(db, c.UserId, now, c.Ct);
         signal.Wake();
         return new None();
     }

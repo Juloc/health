@@ -1,8 +1,24 @@
 -- The sync with Google Health: what is fetched, how far back it has read, what the last runs brought. The account and its tokens are the base's (outside_accounts). Nothing here holds a value, the name of a device or the account.
+
+-- The Google accounts a person has connected, told apart by a number of their own. Google's id of an account is held here only as a fingerprint (SHA-256 of the person and the id), never an address.
+create table google_accounts (
+  user_id      uuid not null references users (id) on delete cascade,
+  no           int not null,
+  fingerprint  text not null,
+  primary key (user_id, no),
+  unique (user_id, fingerprint)
+);
+
+-- the account a fetched row came from: a fetch changes and removes only rows of the account that is connected
+alter table entries add column google_account int;
+alter table workouts add column google_account int;
+
 create table google_sync (
   user_id        uuid primary key references users (id) on delete cascade,
   -- the kinds the person has switched on
   kinds          text[] not null default array['steps', 'sleep', 'weight', 'pulse', 'water', 'workout'],
+  -- the number (google_accounts) the reading so far was made with: another account begins anew
+  account_no     int,
   -- the first day the first reading goes back to, and the oldest day read so far (a reading that was stopped goes on from there)
   first_day      date,
   back_to        date,
