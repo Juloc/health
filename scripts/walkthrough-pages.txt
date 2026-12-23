@@ -77,3 +77,7 @@
 /quellen/import/00000000-0000-7000-8000-000000000a03
 /quellen/import/00000000-0000-7000-8000-000000000a01
 /quellen/import/00000000-0000-7000-8000-000000000a02
+# Google Health: the dialog of the choice, the one of disconnecting and the privacy page (the card is on /quellen)
+/quellen/google/auswahl
+/quellen/google/trennen
+/quellen/datenschutz

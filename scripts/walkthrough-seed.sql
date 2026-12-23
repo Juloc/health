@@ -108,3 +108,19 @@ select '00000000-0000-7000-8000-000000000a03', u.id, k.kind, case when k.kind = 
 from (select id from users order by created_at limit 1) as u,
   (values ('weight', 90, 21, 'Made-up scale'), ('steps', 300, 6, 'Made-up iPhone'), ('sleep', 100, 9, 'Made-up watch'), ('bp', 24, 40, 'Made-up cuff'), ('pulse', 80, 20, 'Made-up watch'), ('workout', 30, 30, 'Made-up watch')) as k(kind, n, every, device)
 cross join lateral generate_series(1, k.n) as g;
+
+-- Google Health of the first person: connected, the first year still being read, the last three fetches, so the card of "Quellen" and its dialogs are walked. No token (nothing is ever asked at Google) and the next run far off. Made up.
+insert into outside_accounts (user_id, provider, account_label, scopes, state)
+select u.id, 'google', 'made-up-account-4711', 'https://www.googleapis.com/auth/googlehealth.sleep.readonly', 'connected'
+from (select id from users order by created_at limit 1) as u;
+insert into google_sync (user_id, first_day, back_to, next_run_at, last_run_at, last_ok_at)
+select u.id, current_date - 365, current_date - 126, now() + interval '1 year', now() - interval '12 minutes', now() - interval '12 minutes'
+from (select id from users order by created_at limit 1) as u;
+insert into google_runs (id, user_id, at, added, changed, removed, kinds, error)
+select gen_random_uuid(), u.id, now() - r.ago, r.added, r.changed, 0, r.kinds, r.error
+from (select id from users order by created_at limit 1) as u,
+  (values (interval '12 minutes', 3, 0, array['steps', 'weight', 'pulse'], null::text), (interval '42 minutes', 0, 0, array[]::text[], 'google.rate_limited'), (interval '6 hours', 0, 0, array[]::text[], null)) as r(ago, added, changed, kinds, error);
+insert into entries (id, user_id, kind, at, day, value, source, source_name, external_key)
+select gen_random_uuid(), u.id, v.kind, now() - make_interval(hours => v.hours), (now() - make_interval(hours => v.hours))::date, v.value, 'google', v.device, 'seed-google-' || v.hours
+from (select id from users order by created_at limit 1) as u,
+  (values ('steps', 2, 6412, null::text), ('weight', 3, 82.4, 'Made-up scale'), ('sleep', 4, 7.17, 'Made-up watch')) as v(kind, hours, value, device);
