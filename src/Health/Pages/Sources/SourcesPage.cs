@@ -1,23 +1,21 @@
-using Base.Accounts;
 using Base.Service;
 using Base.Ui;
-using Base.Web;
 using Health.Entries;
 
 namespace Health.Sources;
 
 /// <summary>
 /// "Quellen", where the values come from: the eight kinds as tiles, the cards of the ways in (Apple Health; Google Health only when the app names that provider) and the values that came in last. The person's own rows only
-/// (<see cref="ReadToday"/> and <see cref="ReadSources"/> name the owner, DATA-03). No value and no name of a device or file is part of the address or the title.
+/// (<see cref="ReadToday"/> and <see cref="ReadSourcePage"/> name the owner, DATA-03). No value and no name of a device or file is part of the address or the title.
 /// </summary>
 [Page("/quellen", Perms.Read)]
-[Budget(Calls = 3, Trips = 7)]      // today's values (two trips), the lists (three) and, with Google, the account, behind the session with the shell
-public sealed class SourcesPage(ReadToday today, ReadSources sources, OutsideRegistry outside, ReadOutsideAccount account) : Page
+[Budget(Calls = 2, Trips = 7)]      // today's values (two trips), the lists (three) and the Google connection (one), behind the session with the shell
+public sealed class SourcesPage(ReadToday today, ReadSourcePage sources) : Page
 {
     private IReadOnlyList<KindToday> _values = [];
     private SourcesView _view = new([], [], []);
-    private OutsideAccountView? _google;
     private bool _canWrite;
+    private string? _problem;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -28,11 +26,13 @@ public sealed class SourcesPage(ReadToday today, ReadSources sources, OutsideReg
         var view = await c.Run(sources, default);
         if (!view.Ok) { c.Fail(view.Error!); return; }
         _view = view.Value;
-        if (outside.Find("google") is null) return;
-        var state = await c.Run(account, new OutsideProviderInput("google"));
-        if (!state.Ok) { c.Fail(state.Error!); return; }
-        _google = state.Value;
+        _problem = Problem(c);
     }
+
+    // a connect that did not work: the code of the finishing step, or the base's word after the way back from Google; only codes of this shape are looked up in the texts
+    private static string? Problem(PageContext c) =>
+        c.Query("google_error") is { Length: > 0 and <= 60 } code && (code.StartsWith("google.", StringComparison.Ordinal) || code.StartsWith("outside.", StringComparison.Ordinal)) && code.All(x => char.IsAsciiLetterLower(x) || x is '.' or '_') ? code
+        : c.Query("outside") == GoogleState.Provider && c.Query("result") is ("denied" or "failed" or "noclient") and var result ? "google." + result : null;
 
     public override void Define(PageBody page)
     {
@@ -40,7 +40,7 @@ public sealed class SourcesPage(ReadToday today, ReadSources sources, OutsideReg
         if (_values.Any(v => v.LeftOut > 0) || _view.Recent.Any(a => a.Unreadable) || _view.Trainings.Any(w => w.Unreadable)) page.Add(Readings.UnreadableNote);
         page.Add(new SourceTiles(_values, _view.Trainings));
         var apple = new AppleCard(_view, _canWrite);
-        page.Add(_google is { } google ? new PanelRow((1, new GoogleCard(google)), (1, apple)) : new PanelRow((1, apple)));
+        page.Add(_view.Google is { } google ? new PanelRow((1, new GoogleCard(google, _canWrite, _problem)), (1, apple)) : new PanelRow((1, apple)));
         if (_view.Recent.Count > 0) page.Add(new Card("sources.recent", Recent()) { Flush = true });
     }
 

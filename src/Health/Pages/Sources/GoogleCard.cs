@@ -1,27 +1,117 @@
-using Base.Accounts;
 using Base.Ui;
 
 namespace Health.Sources;
 
 /// <summary>
-/// The card "Google Health", shown only when the app names the Google provider (it does not yet). Three states of the base's account: none, connected, connect again. The button posts to the base's own connect door.
+/// The card "Google Health" in all its states: finishing a connect that came back from Google, not connected (with what is read said plainly BEFORE the button leads to Google), connect again, and connected (account, what is fetched, how far back,
+/// the next fetch, the last three, fetch now, the choice and disconnect). <paramref name="problem"/> is the code of a connect that did not work, from a fixed set of the app and the base.
 /// </summary>
-internal sealed class GoogleCard(OutsideAccountView account) : IComponent
+internal sealed class GoogleCard(GoogleStatus google, bool canWrite, string? problem) : IComponent
 {
+    public const string Action = "/quellen/google", Choice = "/quellen/google/auswahl", Disconnect = "/quellen/google/trennen", Privacy = "/quellen/datenschutz";
+
     private const string Connect = "/outside/google/connect";
 
     public void Write(ref Html h)
     {
-        var again = account.State == "needs_reconnect";
-        var connected = account.Connected && !again;
-        IComponent state = connected ? Badge.Ok("google.connected") : again ? Badge.Gone("google.again") : Badge.No("google.none");
-        var parts = new List<IComponent> { state, new El(Tag.P, new T("google.text")) };
-        if (account.Label is { } label) parts.Add(new El(Tag.P, new Text(label)));
-        if (!connected)
+        var connected = google.State == GoogleStatus.Connected;
+        var again = google.State == GoogleStatus.NeedsReconnect;
+        var parts = new List<IComponent>();
+        if (problem is not null) parts.Add(Notice.Warn(new Problem(problem)));
+        if (google.Waiting && canWrite)
         {
-            parts.Add(new TextSteps(new T("google.step1"), new T("google.step2"), new T("google.step3")));
-            parts.Add(new Form(Connect, new Button(again ? "google.reconnect" : "google.connect", ButtonKind.Primary)));
+            parts.Add(new El(Tag.P, new T("google.finish_text")));
+            parts.Add(new Form(Action, new HiddenField("do", "finish"), new Button("google.finish", ButtonKind.Primary)));
         }
-        new Card("google.title", [.. parts]).Write(ref h);
+        else if (connected) Connected(ref h, parts);
+        else
+        {
+            if (again) parts.Add(Notice.Warn("google.ended"));
+            else
+            {
+                if (google.LastError is { } error && problem is null) parts.Add(Notice.Warn(new Problem(error)));
+                parts.Add(new El(Tag.P, new T("google.text")));
+                parts.Add(new TextSteps(new T("google.step1"), new T("google.step2"), new T("google.step3")));
+            }
+            if (canWrite)
+            {
+                parts.Add(new El(Tag.P, new T("google.consent")));
+                parts.Add(new El(Tag.P, new LinkButton(Privacy, "google.privacy", ButtonKind.Quiet) { IconName = Ic.Lock }));
+                parts.Add(new Form(Connect, new Button(again ? "google.reconnect" : "google.connect", ButtonKind.Primary)));
+                if (again) parts.Add(new El(Tag.P, new LinkButton(Disconnect, "google.disconnect", ButtonKind.Quiet)));
+            }
+        }
+        if (!connected && google.CanRestore && canWrite)
+        {
+            parts.Add(Notice.Info("google.binned"));
+            parts.Add(new PostButton(Action, "google.restore") { Fields = [("do", "restore")], Mini = false, Kind = ButtonKind.Neutral, IconName = Ic.Refresh });
+        }
+        var badge = connected ? google.ReadingFirstYear ? Badge.Wait("google.reading") : Badge.Ok("google.connected") : again ? Badge.Gone("google.again") : Badge.No("google.none");
+        new Card("google.title", [.. parts]) { Action = badge }.Write(ref h);
+    }
+
+    private void Connected(ref Html h, List<IComponent> parts)
+    {
+        var account = google.AccountEnd is { } end ? h.Plain("google.account").Replace("{end}", end, StringComparison.Ordinal) : h.Plain("google.title");
+        var fetched = google.LastRunAt is { } at ? h.Plain("google.fetched").Replace("{when}", h.StampText(at), StringComparison.Ordinal) : h.Plain("google.not_yet");
+        parts.Add(new RowList(new ListRow(new Lead(Ic.Refresh), new Text(account), new Text(fetched))));
+        if (google.LastError is { } error) parts.Add(Notice.Warn(new Problem(error)));
+        if (google.ReadingFirstYear)
+            parts.Add(Notice.Info(new Text(h.Plain("google.reading_text").Replace("{date}", SourceText.Day(h, google.BackTo!.Value), StringComparison.Ordinal))));
+        var names = new List<string>();
+        foreach (var kind in GoogleKinds.All)
+            if (google.Kinds.Contains(kind)) names.Add(h.Plain(GoogleKinds.NameKey(kind)));
+        var next = google.NextRunAt is { } due && due > h.Context.Now ? h.StampText(due) : h.Plain("google.soon");
+        parts.Add(new Facts(
+            ("google.brings", new Text(names.Count == 0 ? h.Plain("google.nothing_chosen") : string.Join(", ", names))),
+            ("google.back_to", new Text(google.BackTo is { } back ? SourceText.Day(h, back) : "–")),
+            ("google.next", new Text(next))));
+        if (google.Runs.Count > 0)
+        {
+            var rows = new List<IComponent>(google.Runs.Count);
+            foreach (var run in google.Runs) rows.Add(Run(ref h, run));
+            parts.Add(new RowList(new RowGroup("google.runs", [.. rows])));
+        }
+        if (!canWrite) return;
+        parts.Add(new El(Tag.Div,
+            new PostButton(Action, "google.fetch") { Fields = [("do", "fetch")], Mini = false, Kind = ButtonKind.Neutral, IconName = Ic.Refresh },
+            new LinkButton(Choice, "google.choose", ButtonKind.Neutral) { IconName = Ic.Sliders },
+            new LinkButton(Disconnect, "google.disconnect", ButtonKind.Quiet)).Class("cluster"));
+    }
+
+    private static ListRow Run(ref Html h, GoogleRunLine run)
+    {
+        var title = run.Error is not null ? h.Plain("google.run_failed")
+            : run.Added > 0 ? SourceText.Count(h, "google.run_new", run.Added)
+            : run.Changed + run.Removed > 0 ? SourceText.Count(h, "google.run_changed", run.Changed + run.Removed)
+            : h.Plain("google.run_nothing");
+        var sub = h.StampText(run.At);
+        if (run.Kinds.Count > 0)
+        {
+            var names = new List<string>(run.Kinds.Count);
+            foreach (var kind in run.Kinds) names.Add(h.Plain(GoogleKinds.NameKey(kind)));
+            sub += " · " + string.Join(", ", names);
+        }
+        IComponent second = run.Error is { } error ? new RunError(sub, error) : new Text(sub);
+        return new ListRow(new Lead(run.Error is null ? Ic.Check : Ic.Alert, run.Error is null ? "c" : "d"), new Text(title), second);
+    }
+
+    private sealed class RunError(string when, string code) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Text(when);
+            h.Text(" · ");
+            new Problem(code).Write(ref h);
+        }
+    }
+
+    /// <summary>The sentence of a code, else that it did not work. A word of Google is never shown.</summary>
+    internal sealed class Problem(string code) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            if (!h.TryT("err." + code)) h.T("err.google.failed");
+        }
     }
 }
