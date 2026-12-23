@@ -15,12 +15,12 @@ public sealed class RestoreGoogleValues(TimeProvider? clock = null) : Service<No
     protected override async ValueTask<Result<int>> Run(Call<None> c)
     {
         var now = (clock ?? TimeProvider.System).GetUtcNow();
-        var at = await c.Tx.QueryAsync("select binned_at from google_sync where user_id = $1 and binned_at > $2 for update", static r => r.GetFieldValue<DateTimeOffset>(0), c.Ct, c.UserId, now - GoogleState.Restorable);
-        if (at.Count == 0) return Error.NotFound();
+        var rows = await c.Tx.QueryAsync("select array(select b from unnest(binned) as b where b > $2) from google_sync where user_id = $1 for update", static r => r.GetFieldValue<DateTime[]>(0), c.Ct, c.UserId, now - GoogleState.Restorable);
+        if (rows.Count == 0 || rows[0].Length == 0) return Error.NotFound();
         var back = 0;
         foreach (var table in new[] { "entries", "workouts" })
-            back += await c.Tx.ExecAsync($"update {table} set deleted_at = null, undone_at = null, updated_by = $1, updated_at = now() where user_id = $1 and source = 'google' and deleted_at = $2 and undone_at = $2", c.Ct, c.UserId, at[0]);
-        await c.Tx.ExecAsync("update google_sync set binned_at = null where user_id = $1", c.Ct, c.UserId);
+            back += await c.Tx.ExecAsync($"update {table} set deleted_at = null, undone_at = null, updated_by = $1, updated_at = now() where user_id = $1 and source = 'google' and deleted_at = any($2) and undone_at = deleted_at", c.Ct, c.UserId, rows[0]);
+        await c.Tx.ExecAsync("update google_sync set binned = '{}' where user_id = $1", c.Ct, c.UserId);
         return back;
     }
 }

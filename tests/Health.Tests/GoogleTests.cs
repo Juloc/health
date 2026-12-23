@@ -648,6 +648,20 @@ public class GoogleTests
     }
 
     [Fact]
+    public async Task A_second_disconnect_with_nothing_to_bin_keeps_the_first_restorable()
+    {
+        await using var w = await ConnectedAsync();
+        await w.RunAsync();
+        Assert.Equal(7, (await RunAsync(w.Kit, w.Anna, Svc<DisconnectGoogle>(w.Kit), new GoogleDisconnect("bin"))).Value.Binned);
+        Assert.True((await w.ConnectAsync(w.Anna, "account-a")).Ok);
+        Assert.Equal(0, (await RunAsync(w.Kit, w.Anna, Svc<DisconnectGoogle>(w.Kit), new GoogleDisconnect("bin"))).Value.Binned);
+
+        Assert.Contains("Werte zurückholen", await w.PageAsync(w.Anna, "/quellen"));
+        Assert.Equal(7, (await RunAsync(w.Kit, w.Anna, Svc<RestoreGoogleValues>(w.Kit), new None())).Value);
+        Assert.Equal(2, await LiveAsync(w, "steps"));
+    }
+
+    [Fact]
     public async Task The_requests_of_a_person_are_at_most_two_a_second()
     {
         var limits = new GoogleHealthLimits();

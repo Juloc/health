@@ -18,8 +18,8 @@ create table google_sync (
   fail_streak    int not null default 0,
   -- the one notification "connect again" for this connection has been sent
   told_reconnect boolean not null default false,
-  -- when a disconnect moved the fetched values to the bin: they can be brought back for 30 days
-  binned_at      timestamptz
+  -- the moments at which a disconnect moved fetched values to the bin: each can be brought back for 30 days
+  binned         timestamptz[] not null default '{}'
 );
 create index google_sync_due_idx on google_sync (next_run_at);
 

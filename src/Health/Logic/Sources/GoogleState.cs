@@ -15,7 +15,7 @@ internal static class GoogleState
     /// <summary>What a disconnect moved to the bin can be brought back this long (as long as the bin keeps it).</summary>
     public static readonly TimeSpan Restorable = Bin.Keep;
 
-    private sealed record Sync(string[] Kinds, DateOnly? FirstDay, DateOnly? BackTo, DateTimeOffset? LastRunAt, string? LastError, DateTimeOffset NextRunAt, DateTimeOffset? BinnedAt);
+    private sealed record Sync(string[] Kinds, DateOnly? FirstDay, DateOnly? BackTo, DateTimeOffset? LastRunAt, string? LastError, DateTimeOffset NextRunAt, DateTime[] Binned);
 
     /// <summary>
     /// The person's connection as they may see it: its statements go into <paramref name="batch"/> (one trip with whatever else is in it), and the answer is read after the batch ran. <paramref name="sessionHash"/>: the session that asks, for a
@@ -24,9 +24,9 @@ internal static class GoogleState
     public static Func<GoogleStatus> Read(SqlBatch batch, Guid person, string? sessionHash, DateTimeOffset now)
     {
         var account = batch.Add(OutsideStore.ViewSql, OutsideStore.ReadView, person, Provider);
-        var sync = batch.Add("select kinds, first_day, back_to, last_run_at, last_error, next_run_at, binned_at from google_sync where user_id = $1",
+        var sync = batch.Add("select kinds, first_day, back_to, last_run_at, last_error, next_run_at, binned from google_sync where user_id = $1",
             static r => new Sync(r.GetFieldValue<string[]>(0), r.IsDBNull(1) ? null : r.GetFieldValue<DateOnly>(1), r.IsDBNull(2) ? null : r.GetFieldValue<DateOnly>(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3),
-                r.IsDBNull(4) ? null : r.GetString(4), r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6)), person);
+                r.IsDBNull(4) ? null : r.GetString(4), r.GetFieldValue<DateTimeOffset>(5), r.GetFieldValue<DateTime[]>(6)), person);
         var runs = batch.Add($"select at, added, changed, removed, kinds, error from google_runs where user_id = $1 order by at desc, id desc limit {RunsShown}",
             static r => new GoogleRunLine(r.GetFieldValue<DateTimeOffset>(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetFieldValue<string[]>(4), r.IsDBNull(5) ? null : r.GetString(5)), person);
         var flow = batch.Add("select 1 from outside_flows where user_id = $1 and provider = $2 and session_hash = $3 and code_sealed is not null and expires_at > $4", static _ => 1, person, Provider, sessionHash ?? "", now);
@@ -37,7 +37,7 @@ internal static class GoogleState
             var state = view is null ? GoogleStatus.None : view.State == GoogleStatus.Connected ? GoogleStatus.Connected : GoogleStatus.NeedsReconnect;
             var end = view?.Label is { Length: > 0 } label ? label[Math.Max(0, label.Length - 4)..] : null;
             return new GoogleStatus(state, end, view?.HubClient ?? false, flow.Items.Count > 0, row?.Kinds ?? [.. GoogleKinds.All], row?.FirstDay, row?.BackTo, row?.LastRunAt, row?.LastError,
-                state == GoogleStatus.Connected ? row?.NextRunAt ?? now : null, [.. runs.Items], row?.BinnedAt is { } binned && binned > now - Restorable);
+                state == GoogleStatus.Connected ? row?.NextRunAt ?? now : null, [.. runs.Items], row is not null && row.Binned.Any(b => b > (now - Restorable).UtcDateTime));
         };
     }
 

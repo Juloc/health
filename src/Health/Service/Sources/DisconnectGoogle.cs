@@ -43,13 +43,15 @@ public sealed class DisconnectGoogle(OutsideStore store, OutsideClientResolver c
             await tx.ExecAsync("insert into google_sync (user_id, next_run_at) values ($1, $2) on conflict (user_id) do nothing", c.Ct, person, now);
             // first the row of the sync, as a fetch at work locks it first too
             await tx.ExecAsync("""
-                update google_sync set lease = null, lease_until = null, next_run_at = $2, last_error = null, fail_streak = 0, first_day = null, back_to = null, last_ok_at = null, told_reconnect = false,
-                  binned_at = case when $3 then $2 else binned_at end
+                update google_sync set lease = null, lease_until = null, next_run_at = $2, last_error = null, fail_streak = 0, first_day = null, back_to = null, last_ok_at = null, told_reconnect = false
                 where user_id = $1
-                """, c.Ct, person, now, bin);
+                """, c.Ct, person, now);
             if (bin)
                 foreach (var table in new[] { "entries", "workouts" })
                     binned += await tx.ExecAsync($"update {table} set deleted_at = $2, undone_at = $2, updated_by = $1 where user_id = $1 and source = 'google' and deleted_at is null and not edited", c.Ct, person, now);
+            // a disconnect that moved nothing leaves what an earlier one moved where it can be found
+            if (binned > 0)
+                await tx.ExecAsync("update google_sync set binned = array_append(array(select b from unnest(binned) as b where b > $3), $2) where user_id = $1", c.Ct, person, now, now - GoogleState.Restorable);
             await tx.ExecAsync("delete from google_runs where user_id = $1", c.Ct, person);
             if (await store.ForgetAsync(tx, person, GoogleState.Provider, c.Ct))
                 await audit.AddAsync(tx, c.Caller.Name, "outside.disconnect", c.Client.Address, $"provider={GoogleState.Provider}", c.Ct);
