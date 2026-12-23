@@ -114,7 +114,7 @@ insert into outside_accounts (user_id, provider, account_label, scopes, state)
 select u.id, 'google', 'made-up-account-4711', 'https://www.googleapis.com/auth/googlehealth.sleep.readonly', 'connected'
 from (select id from users order by created_at limit 1) as u;
 insert into google_sync (user_id, first_day, back_to, next_run_at, last_run_at, last_ok_at)
-select u.id, current_date - 365, current_date - 126, now() + interval '1 year', now() - interval '12 minutes', now() - interval '12 minutes'
+select u.id, current_date - 365, current_date - 126, now() + interval '6 hours', now() - interval '12 minutes', now() - interval '12 minutes'
 from (select id from users order by created_at limit 1) as u;
 insert into google_runs (id, user_id, at, added, changed, removed, kinds, error)
 select gen_random_uuid(), u.id, now() - r.ago, r.added, r.changed, 0, r.kinds, r.error
