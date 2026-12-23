@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Health.Goals;
+using Health.Sources;
 
 namespace Health.Entries;
 
@@ -44,7 +45,9 @@ public sealed class KindPage(ListEntries read, ReadTrend trend, Zones zones, Tim
         if (_canWrite)
             page.Add(new ActionBar(null, null,
                 new LinkButton("/entries/new?kind=" + kind.Key + "&return=" + Uri.EscapeDataString(path), "entry.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true },
-                new LinkButton(path + "/goal", "goal.title", ButtonKind.Quiet) { IconName = Ic.Star, Dialog = true }) { Pill = true });
+                new LinkButton(path + "/goal", "goal.title", ButtonKind.Quiet) { IconName = Ic.Star, Dialog = true },
+                SourcesLink.Menu) { Pill = true });
+        else page.Add(new ActionBar(null, null, SourcesLink.Menu));
 
         // a kind counted per day says nothing with a change from the first day to the last: it shows today, the average day and the highest one, and no direction
         IComponent[] badge = !kind.PerDay && _trend.Change is { } change ? [TrendBadge(kind, change)] : [];

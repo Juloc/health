@@ -72,3 +72,8 @@
 /medikamente
 /medikamente/new
 /medikamente/00000000-0000-7000-8000-0000000000b1
+# the sources and "Import ansehen": waiting to be taken, taken, failed
+/quellen
+/quellen/import/00000000-0000-7000-8000-000000000a03
+/quellen/import/00000000-0000-7000-8000-000000000a01
+/quellen/import/00000000-0000-7000-8000-000000000a02

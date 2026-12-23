@@ -14,6 +14,10 @@ routines_of_the_person as (
   -- a generous number of routines, all due today, so Heute draws a row for each (40 is far more than a person has)
   insert into routines (id, user_id, name, weekdays, position)
   select gen_random_uuid(), $1, 'Routine ' || g, 127, g from generate_series(1, 40) g),
+imports_of_the_person as (
+  -- earlier imports, so "Quellen" lists them; its table of the newest values reads the 10 000 rows below
+  insert into imports (id, user_id, file_kind, state, zone, started_at, taken_at, counts, from_day, to_day)
+  select gen_random_uuid(), $1, 'apple', 'taken', 'UTC', now() - g * interval '1 day', now() - g * interval '1 day', '{"weight": 100}'::jsonb, current_date - 400, current_date from generate_series(1, 50) g),
 medicines_of_the_person as (
   -- a generous number of medicines with two times each, so the page and the card of Heute are walked full (30 is far more than a person has)
   insert into medicines (id, user_id, name, dose, weekdays, times, position)

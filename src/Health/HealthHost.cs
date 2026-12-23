@@ -9,6 +9,8 @@ using Base.Web.Settings;
 using Health.Entries;
 using Health.Import;
 using Health.Medicines;
+using Health.Sources;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace Health;
 
@@ -38,6 +40,8 @@ public static class HealthHost
             new("/training", "nav.training", "flame", Perms.Read),
             new("/medikamente", "nav.medicines", "pill", Perms.Read),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+            // where the values come from: an area of the settings, not a place of the bar
+            new("/quellen", "sources.title", "upload", Perms.Read, SettingsGroup: "settings.group.person", SubKey: "sources.sub"),
         ],
         // the one table of SEC-03. The administrator holds every permission for the person they are, and the services name the owner of every row, so no role reads the rows of another person (docs/PLAN.md, "Privacy")
         // the person's own settings of this app (OPS-03): the kind chosen last on Verlauf
@@ -81,6 +85,8 @@ public static class HealthHost
         builder.Services.AddHostedService<ImportWorker>();
         var app = builder.Build();
         app.UseBase();
+        // an export file is far larger than the form reader takes by itself: that limit is raised for the one address that takes it (its page's MaxBody still cuts the request off)
+        app.Use(UploadPage.FormLimit);
         app.MapBase();
         return app;
     }

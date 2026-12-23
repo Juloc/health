@@ -3,6 +3,7 @@ using Base.Ui;
 using Health.Goals;
 using Health.Medicines;
 using Health.Routines;
+using Health.Sources;
 using Health.Workouts;
 
 namespace Health.Entries;
@@ -75,6 +76,8 @@ public sealed class HeutePage(ReadToday read, ListGoals goals, ListRoutines rout
         if (_canWrite)
             page.Add(new ActionBar(null, null,
                 new LinkButton("/entries/new", "entry.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true },
-                new LinkButton("/routines/new", "routine.add", ButtonKind.Quiet) { IconName = Ic.Check, Dialog = true }) { Pill = true });
+                new LinkButton("/routines/new", "routine.add", ButtonKind.Quiet) { IconName = Ic.Check, Dialog = true },
+                SourcesLink.Menu) { Pill = true });
+        else page.Add(new ActionBar(null, null, SourcesLink.Menu));
     }
 }
