@@ -44,7 +44,8 @@ For anything but this machine, put a reverse proxy with HTTPS in front and set i
 **Backup:** everything worth keeping is in two volumes, `db` (the database) and `data` (the server's key file `secret.key`). Back up both, **together**, and keep the backup as safe as the data: whoever has both can read it.
 
 - **The key is lost: the values are lost.** Nothing can open them without `secret.key`. There is no way around it and no second copy inside the app.
-- **Restoring:** put back the database and the data folder of the same moment. If the key does not fit the data, the app shows one page that says so and changes nothing; put the right `secret.key` into the data folder and restart.
+- **Going back to an older version:** only together with the backup from before the update. An older version cannot read sealed values: its pages fail, although it still saves.
+- **Restoring:** put back the database and the data folder of the same moment. If the key is missing or does not fit the data, the app shows one page that says so, changes nothing and makes no new key; put the right `secret.key` into the data folder and restart.
 - **What stays readable in the database:** who a row belongs to, its kind, day and time, where it came from, a training's type, a medicine's days and times, whether an intake was taken, routines with their names and ticks, and how many values an import brought.
 - **After the update that brought the sealing:** the values that were there before are sealed at the first start. Backups made before that update, and the database's write-ahead log for a while after it, still hold them readable.
 
