@@ -19,6 +19,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Training: type, minutes, distance and note, one week at a time with the minutes per day and the list by day, delete with "Undo", and a weekly goal in minutes with a ring on "Training" and "Heute". An AI can list, add, change, delete and restore training and set or remove the goal; deleting and removing ask first. The menu has "Training" after "Verlauf".
 - Medicines with dose, times, weekdays, from and to, and a pause; "Medikamente" with today's intakes to tick or skip, a card on "Heute", delete with "Undo", and a reminder at each time that names no medicine, dose or time. An AI can list, add, change, delete and record intakes; deleting asks first. The menu has "Medikamente" after "Training".
 - The chart of a kind shows the goal as a named line; weight, sleep, pulse, blood pressure and mood keep the scale close to the values, steps and water start at zero.
+- An AI's change to a value, training, medicine, routine or goal now always asks, because the old state is not kept. An AI can bring a routine or a medicine back from the bin, and its view of today also holds goals, routines and medicines.
+- "New value" shows day and time side by side and leads to "New training". The dialogs that change something say when it was made and changed.
+- The change on the page of a kind is green when the value came closer to the goal.
+- On a wide screen "Routinen" and "Medikamente" use two columns.
 
 ## 0.1.0
 
