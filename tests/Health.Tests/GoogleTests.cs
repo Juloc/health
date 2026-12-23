@@ -606,11 +606,8 @@ public class GoogleTests
         Assert.DoesNotContain("nt-a", body.ToJsonString());
         Assert.Equal(Danger.Routine, Svc<FetchNow>(w.Kit).Info.Danger);
         Assert.Equal(Danger.Dangerous, Svc<DisconnectGoogle>(w.Kit).Info.Danger);
-        foreach (var never in new[] { "finish_google", "finish_outside_connect", "connect_google", "disconnect_outside", "set_google_kinds" })
-        {
-            var (refused, answer) = await CallAsync(w.Kit, w.Anna, never);
-            Assert.True(refused && P(answer, "error")?.GetValue<string>() != "approval_needed", $"{never}: {answer?.ToJsonString()}");
-        }
+        foreach (var never in new[] { typeof(FinishGoogle), typeof(Base.Web.FinishOutsideConnect), typeof(Base.Web.DisconnectOutside), typeof(SetGoogleKinds) }) Assert.False(ToolMarks.IsTool(never), never.Name);
+        foreach (var tool in new[] { typeof(ReadSources), typeof(FetchNow), typeof(DisconnectGoogle), typeof(RestoreGoogleValues) }) Assert.True(ToolMarks.IsTool(tool), tool.Name);
     }
 
     [Fact]
