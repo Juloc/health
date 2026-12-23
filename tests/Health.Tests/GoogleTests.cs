@@ -726,6 +726,25 @@ public class GoogleTests
     }
 
     [Fact]
+    public async Task A_training_is_not_added_beside_one_the_person_typed_or_changed()
+    {
+        await using var w = await ConnectedAsync(fill: w => w.Google.Account("account-a").Exercise.Add(FakeHealth.ExercisePoint(At(Ago(3), 17), 30, device: "Made-up phone", name: "p1")));
+        await w.RunAsync();
+        var fetched = await w.ScalarAsync<Guid>("select id from workouts where user_id = $1", w.Anna.Id);
+        Assert.True((await RunAsync(w.Kit, w.Anna, Svc<UpdateWorkout>(w.Kit), new WorkoutChange(fetched, Minutes: "33"))).Ok);
+        Assert.True((await RunAsync(w.Kit, w.Anna, Svc<AddWorkout>(w.Kit), new WorkoutInput("strength", "45", Date: Ago(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Time: "17:00"))).Ok);
+
+        var a = w.Google.Account("account-a");
+        a.Exercise.Add(FakeHealth.ExercisePoint(At(Ago(3), 17, 2), 31, name: "watch"));      // the watch's recording of the changed one
+        a.Exercise[0]["dataSource"] = FakeHealth.Source("Made-up phone", "PHONE");
+        a.Exercise.Add(FakeHealth.ExercisePoint(At(Ago(2), 17, 10), 30, name: "beside"));    // beside the typed one
+        a.Exercise.Add(FakeHealth.ExercisePoint(At(Ago(1), 8), 30, name: "other"));          // on its own: it comes
+        await w.AgainAsync(w.Anna);
+
+        Assert.Equal(3, await TrainingsAsync(w));
+    }
+
+    [Fact]
     public async Task The_requests_of_a_person_are_at_most_two_a_second()
     {
         var limits = new GoogleHealthLimits();
