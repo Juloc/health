@@ -461,7 +461,7 @@ public class ImportTests
 
     private static async Task<Guid> StartBig(AppKit kit, Person person, int days)
     {
-        var path = Path.Combine(kit.DataFolder, "made-up.zip");
+        var path = Path.Combine(kit.DataFolder, Guid.NewGuid().ToString("N") + ".zip");
         BigExport.Write(path, days);
         await using var file = File.OpenRead(path);
         return await Run(kit, person, Svc<StartImport>(kit), new ImportUpload(await Upload(kit, person, file)));
@@ -486,7 +486,7 @@ public class ImportTests
         var log = new Lines();
         var round = Round(kit, new ImportLimits { Watch = TimeSpan.FromMilliseconds(100) }, log: log);
 
-        var id = await StartBig(kit, owner, 400);
+        var id = await StartBig(kit, owner, 900);
         var running = Task.Run(() => round.RunAsync(Ct), Ct);
         await Task.Delay(500, Ct);
         await Run(kit, owner, Svc<CancelImport>(kit), id);
@@ -494,7 +494,7 @@ public class ImportTests
         // said only when the run was broken off, not when it came to its end
         Assert.Equal(["An import was stopped: its run is no longer open."], log.All);
 
-        var second = await StartBig(kit, owner, 400);
+        var second = await StartBig(kit, owner, 900);
         using var stop = new CancellationTokenSource();
         var stopped = Task.Run(() => round.RunAsync(stop.Token), Ct);
         await Task.Delay(500, Ct);
@@ -517,11 +517,11 @@ public class ImportTests
         var refused = await Assert.ThrowsAsync<PostgresException>(() => limited.ExecAsync("select pg_sleep(2)", Ct));
         Assert.Equal("57014", refused.SqlState);
 
-        var id = await StartBig(kit, owner, 300);
+        var id = await StartBig(kit, owner, 900);
         var clock = Stopwatch.StartNew();
         await Round(kit, new ImportLimits(), db: limited).RunAsync(Ct);
         // the copy of the file is one statement and took longer than the limit
-        Assert.True(clock.Elapsed > TimeSpan.FromSeconds(1.5), $"read in {clock.Elapsed}");
+        Assert.True(clock.Elapsed > TimeSpan.FromSeconds(2), $"read in {clock.Elapsed}");
         var view = await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(id));
         Assert.Equal((ImportStates.Ready, (string?)null), (view.State, view.Error));
     }
@@ -595,7 +595,6 @@ public class ImportTests
     [InlineData("CDATA")]
     [InlineData("long comment full of <")]
     [InlineData("long instruction full of <")]
-    [InlineData("UTF-16")]
     public async Task CDATA_and_endless_comments_are_refused_as_broken(string what)
     {
         await using var kit = await Start();
@@ -606,21 +605,24 @@ public class ImportTests
         {
             "CDATA" => Zip(Xml(Body + "<![CDATA[x]]>")),
             "long comment full of <" => Zip(Xml(Body + "<!--" + many + "-->")),
-            "long instruction full of <" => Zip(Xml(Body + "<?made-up " + many + "?>")),
-            _ => Utf16(Xml(Body)),
+            _ => Zip(Xml(Body + "<?made-up " + many + "?>")),
         };
         Assert.Equal((ImportStates.Failed, ImportRefused.Broken), await ReadWith(kit, owner, Svc<ImportRound>(kit), file));
+    }
 
-        static byte[] Utf16(string xml)
+    [Fact]
+    public async Task Another_encoding_than_UTF_8_is_not_read()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        var bytes = new MemoryStream();
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
         {
-            var bytes = new MemoryStream();
-            using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
-            {
-                using var writer = new StreamWriter(zip.CreateEntry("export.xml").Open(), Encoding.Unicode);
-                writer.Write(xml.Replace("UTF-8", "UTF-16"));
-            }
-            return bytes.ToArray();
+            using var writer = new StreamWriter(zip.CreateEntry("export.xml").Open(), Encoding.Unicode);
+            writer.Write(Xml(Body).Replace("UTF-8", "UTF-16"));
         }
+        // the look for the root does not read it either
+        Assert.Equal((ImportStates.Failed, ImportRefused.NotHealth), await ReadWith(kit, owner, Svc<ImportRound>(kit), bytes.ToArray()));
     }
 
     [Fact]
@@ -628,7 +630,7 @@ public class ImportTests
     {
         await using var kit = await Start();
         var owner = await AddAsync(kit, "Owner");
-        var view = await ReadFile(kit, owner, Zip(Xml("<!-- <![CDATA[ a - b -- -> ? ---><?made-up a ? <![ ??>" + Body)));
+        var view = await ReadFile(kit, owner, Zip(Xml("<!-- <![CDATA[ a - b -> < ? --><?made-up a ? <![ < ??>" + Body)));
         Assert.Equal((ImportStates.Ready, 1), (view.State, view.Kinds.Single().New));
     }
 
