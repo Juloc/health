@@ -16,7 +16,7 @@ public sealed class ImportRefused(string code) : Exception(code)
 
 /// <summary>The limits of a file: the upload, what comes out of the ZIP, unpacked bytes for each byte of the ZIP, the size of the list of the ZIP , the records that are kept and the items the rules make of them (bounds the memory of a run, its preview and its taking).</summary>
 public sealed record ImportLimits(long MaxUpload = 500L * 1024 * 1024, long MaxUnpacked = 6L * 1024 * 1024 * 1024, int MaxRatio = 200, int MaxDirectoryBytes = 8 * 1024 * 1024, int MaxRecords = 8_000_000,
-    int MaxItems = 200_000)
+    int MaxItems = 100_000)
 {
     /// <summary>How long one run may take.</summary>
     public TimeSpan MaxRun { get; init; } = TimeSpan.FromMinutes(15);
