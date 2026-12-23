@@ -62,9 +62,9 @@ internal static class SourceText
         static string Part(in Html h, string key, int n) => h.Plain(key).Replace("{n}", n.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
-    public static Avatar Tile(string kind, string? type) => Kinds.Find(kind) is { } k
-        ? new Avatar { IconName = k.Icon, Cat = k.Cat, Square = true }
-        : WorkoutTypes.Find(type) is { } t ? new Avatar { IconName = t.Icon, Cat = t.Cat, Square = true } : new Avatar { IconName = "flame", Cat = 3, Square = true };
+    public static Avatar Tile(string kind, string? type, AvatarSize size = AvatarSize.Row) => Kinds.Find(kind) is { } k
+        ? new Avatar { IconName = k.Icon, Cat = k.Cat, Square = true, Size = size }
+        : WorkoutTypes.Find(type) is { } t ? new Avatar { IconName = t.Icon, Cat = t.Cat, Square = true, Size = size } : new Avatar { IconName = "flame", Cat = 3, Square = true, Size = size };
 
     public static Badge Source(string source) => source switch
     {

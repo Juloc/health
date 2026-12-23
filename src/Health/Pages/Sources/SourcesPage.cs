@@ -59,7 +59,7 @@ public sealed class SourcesPage(ReadToday today, ReadSourcePage sources) : Page
         new("sources.col_value", static (ref Html h, Arrived a) =>
         {
             h.Open(Tag.Span); h.Class("cluster"u8);
-            SourceText.Tile(a.Kind, a.Type).Write(ref h);
+            SourceText.Tile(a.Kind, a.Type, AvatarSize.Small).Write(ref h);
             h.T(a.Type is null ? SourceText.NameKey(a.Kind) : (WorkoutTypes.Find(a.Type) ?? WorkoutTypes.All[^1]).NameKey);
             h.Close(Tag.Span);
         }),

@@ -59,22 +59,24 @@ internal sealed class ImportPreview(ImportView view, FormState form) : IComponen
 
     private static ListRow Rule(string icon, string key) => new(new Lead(icon), new T(key), new T(key + "_sub"));
 
-    /// <summary>Two lines: what comes from the file and what the person has already.</summary>
+    /// <summary>Two lines: what comes from the file and what the person has already (no second line when the person has no weight in the span of the file).</summary>
     private Chart Course(in Html h)
     {
         var course = Shapes.Course(view.Weight);
         var years = course[0].Day.Year != course[^1].Day.Year;
         var labels = Shapes.YearLabels(course);
+        var there = course.Any(p => !double.IsNaN(p.Have));
         var points = new List<ChartPoint>(course.Count);
         for (var i = 0; i < course.Count; i++)
         {
             var p = course[i];
-            double[] values = [p.File, p.Have];
+            double[] values = there ? [p.File, p.Have] : [p.File];
             points.Add(years
                 ? new ChartPoint(labels[i], values, h.Plain("fmt.month." + p.Day.Month.ToString(CultureInfo.InvariantCulture)) + " " + p.Day.Year.ToString(CultureInfo.InvariantCulture))
                 : new ChartPoint(p.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), values) { Day = p.Day });
         }
-        ChartSeries[] series = [ChartSeries.Keyed("import.weight_file", 0) with { Cat = Kinds.Find(Kinds.Weight)!.Cat }, ChartSeries.Keyed("import.weight_there", 1, "neutral")];
+        var file = ChartSeries.Keyed("import.weight_file", 0) with { Cat = Kinds.Find(Kinds.Weight)!.Cat };
+        ChartSeries[] series = there ? [file, ChartSeries.Keyed("import.weight_there", 1, "neutral")] : [file];
         return new Chart("import-weight", series, points) { TitleKey = "import.weight", Kind = ChartKind.Lines, Scale = ChartScale.Close };
     }
 

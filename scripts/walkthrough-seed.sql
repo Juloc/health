@@ -112,6 +112,11 @@ from (select id from users order by created_at limit 1) as u,
   (values ('weight', 90, 21, 'Made-up scale'), ('steps', 300, 6, 'Made-up iPhone'), ('sleep', 100, 9, 'Made-up watch'), ('bp', 24, 40, 'Made-up cuff'), ('pulse', 80, 20, 'Made-up watch'), ('workout', 30, 30, 'Made-up watch')) as k(kind, n, every, device)
 cross join lateral generate_series(1, k.n) as g;
 
+-- A few older weights by hand inside the span of the waiting file, so its course has both lines.
+insert into entries (id, user_id, kind, at, day, value, source)
+select gen_random_uuid(), u.id, 'weight', (current_date - g * 45) + time '07:00', current_date - g * 45, 84 - g % 4 * 0.5, 'hand'
+from (select id from users order by created_at limit 1) as u cross join generate_series(2, 14) as g;
+
 -- Google Health of the first person: connected, the first year still being read, the last three fetches, so the card of "Quellen" and its dialogs are walked. No token (nothing is ever asked at Google) and the next run far off. Made up.
 insert into outside_accounts (user_id, provider, account_label, scopes, state)
 select u.id, 'google', 'made-up-account-4711', 'https://www.googleapis.com/auth/googlehealth.sleep.readonly', 'connected'

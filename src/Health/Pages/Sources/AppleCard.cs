@@ -62,7 +62,8 @@ internal sealed class AppleCard(SourcesView view, bool canWrite) : IComponent
         {
             if (line.State == "undone") { h.T("apple.undone"); return; }
             h.Text(SourceText.Count(h, "apple.values", line.Count));
-            if (line is { From: { } from, To: { } to }) { h.Text(" · "); h.Text(SourceText.Period(h, from, to)); }
+            // the span only where there is room: beside the button a phone's line holds the count
+            if (line is { From: { } from, To: { } to }) new OnlyWide(new Text(" · " + SourceText.Period(h, from, to))).Write(ref h);
         }
     }
 }
