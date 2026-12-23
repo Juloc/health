@@ -117,11 +117,8 @@ internal static class GoogleApply
             from workouts where user_id = $1 and deleted_at is null and day >= $2 and day <= $3
             """, r => (Held: row(r), Source: r.GetString(12), Account: r.IsDBNull(13) ? (int?)null : r.GetInt32(13)), ct, person, from.AddDays(-1), to.AddDays(1));
         var others = trainings.Where(t => !(t.Source == "google" && t.Account == account && !t.Held.Edited)).ToList();
-        return (_, at, minutes, type) => others.Any(t => (t.Source != "apple" || t.Held.Edited || t.Held.Type == type) && Beside(at, minutes, t.Held));
+        return (_, at, minutes, type) => others.Any(t => (t.Source != "apple" || t.Held.Edited || t.Held.Type == type) && Matching.Shares(at, minutes, t.Held.At, t.Held.Value ?? 0m));
     }
-
-    // whether the two stretches share time; a row that cannot be opened has no length
-    private static bool Beside(DateTimeOffset at, decimal minutes, Held row) => at < row.At.AddMinutes((double)(row.Value ?? 0m)) && row.At < at.AddMinutes((double)minutes);
 
     private static string Table(bool training) => training ? "workouts" : "entries";
 

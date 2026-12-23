@@ -19,6 +19,9 @@ internal static class Matching
 
     private static long Minute(DateTimeOffset at) => at.UtcTicks / TimeSpan.TicksPerMinute;
 
+    /// <summary>Whether two stretches of training share time. One without a length (its row cannot be opened) is only a moment.</summary>
+    public static bool Shares(DateTimeOffset at, decimal minutes, DateTimeOffset other, decimal otherMinutes) => at < other.AddMinutes((double)otherMinutes) && other < at.AddMinutes((double)minutes);
+
     public static async Task<List<Match>> OfAsync(ISqlRead sql, RowSeal seal, Guid person, IReadOnlyList<Item> items, CancellationToken ct)
     {
         if (items.Count == 0) return [];
