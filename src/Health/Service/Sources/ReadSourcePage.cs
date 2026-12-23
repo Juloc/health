@@ -1,5 +1,7 @@
+using Base.Accounts;
 using Base.Core;
 using Base.Service;
+using Base.Web;
 using Health.Entries;
 using Health.Sealing;
 using Health.Workouts;
@@ -16,11 +18,15 @@ public sealed record Arrived(Guid Id, string Kind, string? Type, decimal Value, 
 public sealed record ImportLine(Guid Id, string State, string? Error, DateTimeOffset StartedAt, DateTimeOffset? TakenAt, DateOnly? From, DateOnly? To, int Count);
 
 /// <summary>The newest values that came in, the last trainings (newest first) and the last imports (newest first, the dropped ones left out).</summary>
-public sealed record SourcesView(IReadOnlyList<Arrived> Recent, IReadOnlyList<Workout> Trainings, IReadOnlyList<ImportLine> Imports);
+public sealed record SourcesView(IReadOnlyList<Arrived> Recent, IReadOnlyList<Workout> Trainings, IReadOnlyList<ImportLine> Imports)
+{
+    /// <summary>The person's Google connection; null when the app names no such provider.</summary>
+    public GoogleStatus? Google { get; init; }
+}
 
-/// <summary>What the page of the sources shows beside the newest value of each kind (<see cref="ReadToday"/>). Three statements, each names the owner (DATA-03).</summary>
+/// <summary>What the page of the sources shows beside the newest value of each kind (<see cref="ReadToday"/>): three statements for the lists and one trip for the Google connection, each names the owner (DATA-03).</summary>
 [NoTool("the lists of one page; the values are read with list_entries and list_workouts")]
-public sealed class ReadSources(RowSeal seal) : Service<None, SourcesView>
+public sealed class ReadSourcePage(RowSeal seal, OutsideRegistry outside, TimeProvider? clock = null) : Service<None, SourcesView>
 {
     public const int Shown = 10, Trainings = 7, Imports = 3;
 
@@ -59,6 +65,8 @@ public sealed class ReadSources(RowSeal seal) : Service<None, SourcesView>
             """, static r => new ImportLine(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetFieldValue<DateTimeOffset>(3), r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4),
                 r.IsDBNull(5) ? null : r.GetFieldValue<DateOnly>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateOnly>(6), r.GetInt32(7)), c.Ct, c.UserId);
         seal.Report(recent.Count(a => a.Unreadable) + trainings.Count(w => w.Unreadable));
-        return new SourcesView(recent, trainings, imports);
+        var google = outside.Find(GoogleState.Provider) is null ? null
+            : await GoogleState.ReadAsync(c.Sql, c.UserId, OutsideRules.SessionHash(c.Caller.SessionId), (clock ?? TimeProvider.System).GetUtcNow(), c.Ct);
+        return new SourcesView(recent, trainings, imports) { Google = google };
     }
 }

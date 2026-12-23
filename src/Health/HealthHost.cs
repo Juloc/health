@@ -7,11 +7,13 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
 using Health.Entries;
+using Health.GoogleHealth;
 using Health.Import;
 using Health.Medicines;
 using Health.Sealing;
 using Health.Sources;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Health;
 
@@ -26,9 +28,14 @@ public static class HealthHost
     public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(HealthHost).Assembly, "health");
 
     /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
-    public static BaseAppOptions Options => new(AppIdValue, "Gesundheit", typeof(HealthHost).Assembly)
+    public static BaseAppOptions Options => Definition(() => throw new InvalidOperationException("The app is not built."));
+
+    // google: the client that tells which account a connect is for; it exists once the app is built
+    private static BaseAppOptions Definition(Func<GoogleHealthClient> google) => new(AppIdValue, "Gesundheit", typeof(HealthHost).Assembly)
     {
         Migrations = [Migrations],
+        // the one outside account: Google Health, four scopes that only read (Integrations/GoogleHealth)
+        Outside = new OutsideOptions([GoogleProvider.Of(google)]),
         Description = new Localized("Your own health record: body values, training, routines and medicines, private by default", "Deine eigene Gesundheitsakte: Körperwerte, Training, Routinen und Medikamente, standardmäßig privat"),
         Icon = "activity",
         AppIcon = "health",          // the designed icon set of the family for the browser and the installed app; the same id as BaseAppIcon in Directory.Build.props
@@ -70,7 +77,9 @@ public static class HealthHost
         var found = KeyFit.Look(cfg["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection, cfg["BASE_DB_PASSWORD_FILE"],
             new SecretBox(SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data")));
         if (!found.Fits) return WrongKeyApp.Build(builder, found);
-        var definition = options is null ? Options : options(Options);
+        WebApplication? built = null;
+        var own = Definition(() => built!.Services.GetRequiredService<GoogleHealthClient>());
+        var definition = options is null ? own : options(own);
         builder.AddBase(definition);
         builder.Services.AddSingleton<RowSeal>();          // values, notes, medicines and goals are sealed in the database (Data/Sealing)
         builder.Services.AddSingleton<SealOldRows>();
@@ -85,7 +94,13 @@ public static class HealthHost
         builder.Services.AddSingleton<ImportUploads>();
         builder.Services.AddSingleton<ImportRound>();
         builder.Services.AddHostedService<ImportWorker>();
-        var app = builder.Build();
+        builder.Services.TryAddSingleton(_ => GoogleHealthTransport.Create());          // a test registers its own first
+        builder.Services.TryAddSingleton(new GoogleHealthLimits());
+        builder.Services.AddSingleton<GoogleHealthClient>();
+        builder.Services.AddSingleton<GoogleSignal>();
+        builder.Services.AddSingleton<GoogleSyncRound>();
+        builder.Services.AddHostedService<GoogleSyncWorker>();
+        var app = built = builder.Build();
         app.UseBase();
         // an export file is far larger than the form reader takes by itself: that limit is raised for the one address that takes it (its page's MaxBody still cuts the request off)
         app.Use(UploadPage.FormLimit);
