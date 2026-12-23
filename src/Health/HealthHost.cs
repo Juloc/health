@@ -77,6 +77,7 @@ public static class HealthHost
         builder.Services.AddHostedService<IntakeReminderWorker>();
         builder.Services.AddSingleton(new ImportFiles(Path.Combine(builder.Configuration["BASE_DATA"] ?? "data", "imports")));
         builder.Services.AddSingleton(new ImportLimits());
+        builder.Services.AddSingleton<ImportUploads>();
         builder.Services.AddSingleton<ImportRound>();
         builder.Services.AddHostedService<ImportWorker>();
         var app = builder.Build();

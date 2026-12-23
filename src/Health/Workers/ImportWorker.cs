@@ -8,25 +8,50 @@ namespace Health.Import;
 /// <summary>
 /// Reads the files that wait, one after the other (one file at a time keeps the memory flat). All of a run happens in one transaction: it is <c>ready</c> with everything or it is <c>failed</c> with nothing. That
 /// transaction sets its own time limits (a shared server may end a statement after 30 s), and a run ends after <see cref="ImportLimits.MaxRun"/> or when its row is no longer <c>reading</c> (cancelled, the account
-/// removed). The file is deleted afterwards, also after a failure. A log line holds the code or the type of a fault, never a value, a name or a message.
+/// removed). The file is deleted afterwards, also after a failure. Each round also deletes what is left in the folder and drops a read file nobody took for a day. A log line holds the code or the type of a fault, never a value, a name or a message.
 /// </summary>
 public sealed class ImportRound(NpgsqlDataSource db, ImportFiles files, ImportLimits limits, TimeProvider time, ILogger<ImportRound> log)
 {
+    private static readonly TimeSpan UploadKept = TimeSpan.FromHours(1), ClaimGrace = TimeSpan.FromMinutes(5), ReadyKept = TimeSpan.FromHours(24);
+
     /// <summary>At the start of the server: a run that was being read is over, and no file stays.</summary>
     public async Task RecoverAsync(CancellationToken ct)
     {
         await db.ExecAsync("update imports set state = 'failed', error = $1, finished_at = $2, updated_at = now() where state = 'reading'", ct, ImportRefused.Restart, time.GetUtcNow());
-        files.DeleteAll();
+        foreach (var file in files.All()) ImportFiles.Remove(file);
     }
 
-    /// <summary>Reads every run that waits.</summary>
+    /// <summary>Tidies up and reads every run that waits.</summary>
     public async Task RunAsync(CancellationToken ct)
     {
+        await DropUntakenAsync(ct);
+        await SweepAsync(ct);
         while (true)
         {
             var next = await db.QueryAsync("select id, user_id, zone from imports where state = 'reading' order by started_at limit 1", static r => (Id: r.GetGuid(0), Person: r.GetGuid(1), Zone: r.GetString(2)), ct);
             if (next.Count == 0) return;
             await ReadAsync(next[0].Id, next[0].Person, next[0].Zone, ct);
+        }
+    }
+
+    // what was read and nobody took for a day goes, with its staged values
+    private Task DropUntakenAsync(CancellationToken ct) => db.ExecAsync("""
+
+        with old as (update imports set state = 'cancelled', updated_at = now() where state = 'ready' and finished_at <= $1 returning id)
+        delete from import_items where import_id in (select id from old)
+        """, ct, time.GetUtcNow() - ReadyKept);
+
+    // files of no run in state 'reading': of a removed account or left over. An upload that may still be written or claimed stays for an hour.
+    private async Task SweepAsync(CancellationToken ct)
+    {
+        // the files first: one that gets its row afterwards is not in this list
+        var found = files.All();
+        if (found.Count == 0) return;
+        var reading = (await db.QueryAsync("select id from imports where state = 'reading'", static r => r.GetGuid(0), ct)).Select(files.PathOf).ToHashSet(StringComparer.Ordinal);
+        foreach (var path in found.Where(p => !reading.Contains(p)))
+        {
+            var keep = path.EndsWith(".upload", StringComparison.Ordinal) || path.EndsWith(".part", StringComparison.Ordinal) ? UploadKept : ClaimGrace;
+            if (time.GetUtcNow() - File.GetLastWriteTimeUtc(path) >= keep) ImportFiles.Remove(path);
         }
     }
 

@@ -46,20 +46,23 @@ public sealed record ImportKind(string Kind, int New, int AlreadyThere, DateOnly
 public sealed record ImportView(Guid Id, string State, string? Error, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset? TakenAt, DateTimeOffset? UndoneAt, DateOnly? From, DateOnly? To,
     IReadOnlyList<ImportKind> Kinds, IReadOnlyList<string> Devices, IReadOnlyList<ImportExample> Examples, IReadOnlyList<WeightPoint> Weight);
 
-/// <summary>Where the uploaded files wait to be read: the folder <c>imports</c> of the data folder. The name is made from the run's id alone.</summary>
+/// <summary>
+/// The folder <c>imports</c> of the data folder. A file that waits to be read is named by its run's id; an upload no run has claimed yet by the person and a random id (<c>.upload</c>, while it is written
+/// <c>.upload.part</c>). No name comes from the person.
+/// </summary>
 public sealed record ImportFiles(string Folder)
 {
     public string PathOf(Guid id) => Path.Combine(Folder, id.ToString("N") + ".zip");
 
-    public void Delete(Guid id)
+    public string UploadPath(Guid person, Guid upload) => Path.Combine(Folder, $"up-{person:N}-{upload:N}.upload");
+
+    public void Delete(Guid id) => Remove(PathOf(id));
+
+    public static void Remove(string path)
     {
-        try { File.Delete(PathOf(id)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* swept at the next start */ }
+        try { File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* a later round sweeps it */ }
     }
 
-    public void DeleteAll()
-    {
-        if (!Directory.Exists(Folder)) return;
-        foreach (var file in Directory.EnumerateFiles(Folder, "*.zip")) File.Delete(file);
-    }
+    public IReadOnlyList<string> All() => Directory.Exists(Folder) ? Directory.GetFiles(Folder) : [];
 }

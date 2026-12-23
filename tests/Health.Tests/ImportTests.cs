@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
@@ -10,6 +11,8 @@ using Health.Goals;
 using Health.Import;
 using Health.Workouts;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using static Health.Tests.ToolHarness;
 
@@ -74,9 +77,19 @@ public class ImportTests
         return result.Value;
     }
 
+    private static async Task<Guid> Upload(AppKit kit, Person person, Stream file)
+    {
+        var upload = await Svc<ImportUploads>(kit).ReceiveAsync(person.Id, file, Ct);
+        Assert.True(upload.Ok, upload.Error?.Code);
+        return upload.Value;
+    }
+
+    private static async Task<Guid> Start(AppKit kit, Person person, byte[] file) =>
+        await Run(kit, person, Svc<StartImport>(kit), new ImportUpload(await Upload(kit, person, new MemoryStream(file))));
+
     private static async Task<ImportView> ReadFile(AppKit kit, Person person, byte[] file)
     {
-        var id = await Run(kit, person, Svc<StartImport>(kit), new ImportUpload(new MemoryStream(file)));
+        var id = await Start(kit, person, file);
         await Svc<ImportRound>(kit).RunAsync(Ct);
         Assert.False(File.Exists(Svc<ImportFiles>(kit).PathOf(id)), "the file stays");
         return await Run(kit, person, Svc<ReadImport>(kit), new ImportQuery(id));
@@ -326,20 +339,297 @@ public class ImportTests
         await using var kit = await Start();
         var owner = await AddAsync(kit, "Owner");
         var files = Svc<ImportFiles>(kit);
-        var first = await Run(kit, owner, Svc<StartImport>(kit), new ImportUpload(new MemoryStream(Zip(Xml(Body)))));
-        Assert.Equal("import.running", (await RunAsync(kit, owner, Svc<StartImport>(kit), new ImportUpload(new MemoryStream([1])))).Error!.Code);
+        var first = await Start(kit, owner, Zip(Xml(Body)));
+        var second = await Upload(kit, owner, new MemoryStream([1]));
+        Assert.Equal("import.running", (await RunAsync(kit, owner, Svc<StartImport>(kit), new ImportUpload(second))).Error!.Code);
         await Run(kit, owner, Svc<CancelImport>(kit), first);
-        Assert.False(File.Exists(files.PathOf(first)));
-
-        var second = await Run(kit, owner, Svc<StartImport>(kit), new ImportUpload(new MemoryStream(Zip(Xml(Body)))));
-        await Svc<ImportRound>(kit).RecoverAsync(Ct);
-        Assert.False(File.Exists(files.PathOf(second)));
-        var view = await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(second));
-        Assert.Equal((ImportStates.Failed, ImportRefused.Restart), (view.State, view.Error));
-
-        var small = new StartImport(files, new ImportLimits(MaxUpload: 10), Svc<Zones>(kit));
-        Assert.Equal(ImportRefused.TooLarge, (await RunAsync(kit, owner, small, new ImportUpload(new MemoryStream(new byte[100])))).Error!.Code);
         Assert.Empty(Directory.GetFiles(files.Folder));
+
+        var third = await Start(kit, owner, Zip(Xml(Body)));
+        await Svc<ImportRound>(kit).RecoverAsync(Ct);
+        Assert.Empty(Directory.GetFiles(files.Folder));
+        var view = await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(third));
+        Assert.Equal((ImportStates.Failed, ImportRefused.Restart), (view.State, view.Error));
+    }
+
+    [Fact]
+    public async Task An_upload_is_the_persons_own_and_leaves_nothing_when_it_is_too_large_or_breaks_off()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        var other = await AddAsync(kit, "Other", "admin");
+        var files = Svc<ImportFiles>(kit);
+
+        var small = new ImportUploads(files, new ImportLimits(MaxUpload: 10));
+        Assert.Equal(ImportRefused.TooLarge, (await small.ReceiveAsync(owner.Id, new MemoryStream(new byte[100]), Ct)).Error!.Code);
+        await Assert.ThrowsAsync<IOException>(() => Svc<ImportUploads>(kit).ReceiveAsync(owner.Id, new Broken(), Ct));
+        Assert.Empty(Directory.GetFiles(files.Folder));
+
+        var upload = await Upload(kit, owner, new MemoryStream(Zip(Xml(Body))));
+        Assert.Equal(ErrorKind.NotFound, (await RunAsync(kit, other, Svc<StartImport>(kit), new ImportUpload(upload))).Error!.Kind);
+        await Run(kit, owner, Svc<StartImport>(kit), new ImportUpload(upload));
+        Assert.Equal(ErrorKind.NotFound, (await RunAsync(kit, owner, Svc<StartImport>(kit), new ImportUpload(upload))).Error!.Kind);
+    }
+
+    // a connection that breaks off after some bytes
+    private sealed class Broken : MemoryStream
+    {
+        private bool _sent;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (_sent) throw new IOException("made up");
+            _sent = true;
+            return ValueTask.FromResult(10);
+        }
+    }
+
+    [Fact]
+    public async Task A_round_sweeps_what_belongs_to_no_waiting_run_but_not_a_fresh_upload()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        var gone = await AddAsync(kit, "Gone");
+        var files = Svc<ImportFiles>(kit);
+        var waiting = await Start(kit, gone, Zip(Xml(Body)));
+        await Svc<NpgsqlDataSource>(kit).ExecAsync("delete from users where id = $1", Ct, gone.Id);
+        var unclaimed = files.UploadPath(owner.Id, await Upload(kit, owner, new MemoryStream([1])));
+        var writing = files.UploadPath(owner.Id, Guid.NewGuid()) + ".part";
+        var fresh = files.PathOf(Guid.NewGuid());
+        await File.WriteAllBytesAsync(writing, [1], Ct);
+        await File.WriteAllBytesAsync(fresh, [1], Ct);
+        File.SetLastWriteTimeUtc(files.PathOf(waiting), DateTime.UtcNow.AddMinutes(-10));
+
+        await Svc<ImportRound>(kit).RunAsync(Ct);
+        // the removed account's file is gone; what was just written may still be claimed
+        Assert.Equal(new[] { fresh, unclaimed, writing }.Order(), Directory.GetFiles(files.Folder).Order());
+
+        foreach (var path in new[] { unclaimed, writing, fresh }) File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-59));
+        await Svc<ImportRound>(kit).RunAsync(Ct);
+        Assert.Equal(new[] { unclaimed, writing }.Order(), Directory.GetFiles(files.Folder).Order());
+        foreach (var path in new[] { unclaimed, writing }) File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-61));
+        await Svc<ImportRound>(kit).RunAsync(Ct);
+        Assert.Empty(Directory.GetFiles(files.Folder));
+    }
+
+    [Fact]
+    public async Task A_read_file_nobody_takes_is_dropped_after_a_day()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        var view = await ReadFile(kit, owner, Zip(Xml(Body)));
+        var db = Svc<NpgsqlDataSource>(kit);
+
+        await Round(kit, new ImportLimits(), new Fixed(DateTimeOffset.UtcNow.AddHours(23))).RunAsync(Ct);
+        Assert.Equal(ImportStates.Ready, (await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(view.Id))).State);
+        await Round(kit, new ImportLimits(), new Fixed(DateTimeOffset.UtcNow.AddHours(25))).RunAsync(Ct);
+        Assert.Equal(ImportStates.Cancelled, (await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(view.Id))).State);
+        Assert.Equal([0L], await db.QueryAsync("select count(*) from import_items", static r => r.GetInt64(0), Ct));
+        Assert.Equal(ErrorKind.NotFound, (await RunAsync(kit, owner, Svc<TakeImport>(kit), new TakeRequest(view.Id))).Error!.Kind);
+    }
+
+    private static ImportRound Round(AppKit kit, ImportLimits limits, TimeProvider? clock = null, NpgsqlDataSource? db = null, ILogger<ImportRound>? log = null) =>
+        new(db ?? Svc<NpgsqlDataSource>(kit), Svc<ImportFiles>(kit), limits, clock ?? TimeProvider.System, log ?? NullLogger<ImportRound>.Instance);
+
+    private static async Task<(string State, string? Error)> ReadWith(AppKit kit, Person person, ImportRound round, byte[] file)
+    {
+        var id = await Start(kit, person, file);
+        await round.RunAsync(Ct);
+        var view = await Run(kit, person, Svc<ReadImport>(kit), new ImportQuery(id));
+        return (view.State, view.Error);
+    }
+
+    [Fact]
+    public async Task More_items_than_a_person_has_are_refused()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        var body = string.Concat(Enumerable.Range(1, 4).Select(i => Rec("BodyMass", $"2026-05-0{i} 07:00:00 +0200", "80", "kg")));
+        Assert.Equal((ImportStates.Failed, ImportRefused.TooLarge), await ReadWith(kit, owner, Round(kit, new ImportLimits(MaxItems: 3)), Zip(Xml(body))));
+        Assert.Equal((ImportStates.Ready, (string?)null), await ReadWith(kit, owner, Round(kit, new ImportLimits(MaxItems: 4)), Zip(Xml(body))));
+    }
+
+    [Fact]
+    public async Task A_run_ends_after_its_time()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        var round = Round(kit, new ImportLimits { MaxRun = TimeSpan.Zero });
+        Assert.Equal((ImportStates.Failed, ImportRefused.Timeout), await ReadWith(kit, owner, round, Zip(Xml(Body))));
+        Assert.Empty(Directory.GetFiles(Svc<ImportFiles>(kit).Folder));
+    }
+
+    private static async Task<Guid> StartBig(AppKit kit, Person person, int days)
+    {
+        var path = Path.Combine(kit.DataFolder, "made-up.zip");
+        BigExport.Write(path, days);
+        await using var file = File.OpenRead(path);
+        return await Run(kit, person, Svc<StartImport>(kit), new ImportUpload(await Upload(kit, person, file)));
+    }
+
+    private sealed class Lines : ILogger<ImportRound>
+    {
+        public List<string> All { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => true;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (All) All.Add(formatter(state, exception));
+        }
+    }
+
+    [Fact]
+    public async Task Cancelling_and_a_stop_of_the_server_are_seen_while_the_file_is_read()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        var log = new Lines();
+        var round = Round(kit, new ImportLimits { Watch = TimeSpan.FromMilliseconds(100) }, log: log);
+
+        var id = await StartBig(kit, owner, 400);
+        var running = Task.Run(() => round.RunAsync(Ct), Ct);
+        await Task.Delay(500, Ct);
+        await Run(kit, owner, Svc<CancelImport>(kit), id);
+        await running;
+        // said only when the run was broken off, not when it came to its end
+        Assert.Equal(["An import was stopped: its run is no longer open."], log.All);
+
+        var second = await StartBig(kit, owner, 400);
+        using var stop = new CancellationTokenSource();
+        var stopped = Task.Run(() => round.RunAsync(stop.Token), Ct);
+        await Task.Delay(500, Ct);
+        Assert.False(stopped.IsCompleted);
+        await stop.CancelAsync();
+        var clock = Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<Exception>(() => stopped);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 3);
+        Assert.Equal(ImportStates.Reading, (await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(second))).State);
+    }
+
+    [Fact]
+    public async Task The_worker_sets_its_own_limits_over_those_of_the_database_role()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        // every session of this source ends a statement and an idle transaction after a second, as a role's limits would
+        var connection = new NpgsqlConnectionStringBuilder(kit.App.Configuration["BASE_DB"]) { Options = "-c statement_timeout=1000 -c idle_in_transaction_session_timeout=1000" };
+        await using var limited = NpgsqlDataSource.Create(connection.ConnectionString);
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => limited.ExecAsync("select pg_sleep(2)", Ct));
+        Assert.Equal("57014", refused.SqlState);
+
+        var id = await StartBig(kit, owner, 300);
+        var clock = Stopwatch.StartNew();
+        await Round(kit, new ImportLimits(), db: limited).RunAsync(Ct);
+        // the copy of the file is one statement and took longer than the limit
+        Assert.True(clock.Elapsed > TimeSpan.FromSeconds(1.5), $"read in {clock.Elapsed}");
+        var view = await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(id));
+        Assert.Equal((ImportStates.Ready, (string?)null), (view.State, view.Error));
+    }
+
+    [Fact]
+    public async Task Only_five_files_of_the_zip_are_looked_at_and_each_only_at_its_start()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        var round = Svc<ImportRound>(kit);
+        byte[] After(int others) => Archive([.. Enumerable.Range(0, others).Select(i => ($"a/{i}.xml", "<Other/>")), ("a/export.xml", Xml(Body))]);
+
+        Assert.Equal((ImportStates.Ready, (string?)null), await ReadWith(kit, owner, round, After(4)));
+        await Svc<NpgsqlDataSource>(kit).ExecAsync("delete from imports", Ct);
+        Assert.Equal((ImportStates.Failed, ImportRefused.NotHealth), await ReadWith(kit, owner, round, After(5)));
+        // the root behind more than 1 MiB of small comments
+        var late = "<?xml version=\"1.0\"?>\n" + string.Concat(Enumerable.Range(0, 100_000).Select(i => $"<!--{i:x8}-->\n")) + "<HealthData locale=\"de_DE\"></HealthData>";
+        Assert.Equal((ImportStates.Failed, ImportRefused.NotHealth), await ReadWith(kit, owner, round, Zip(late)));
+    }
+
+    private static byte[] Archive(IReadOnlyList<(string Name, string Text)> entries)
+    {
+        var bytes = new MemoryStream();
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (name, text) in entries)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open(), new UTF8Encoding(false));
+                writer.Write(text);
+            }
+        return bytes.ToArray();
+    }
+
+    [Theory]
+    [InlineData("disk number is the ZIP64 marker")]
+    [InlineData("disk of the list is the ZIP64 marker")]
+    [InlineData("another count on this disk")]
+    [InlineData("count too high")]
+    [InlineData("list too short")]
+    [InlineData("list elsewhere")]
+    [InlineData("comment that is not there")]
+    [InlineData("bytes behind the end")]
+    [InlineData("two entries, one data")]
+    public async Task A_zip_whose_end_record_or_list_does_not_hold_is_refused(string what)
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        var zip = Archive([("a/other.xml", "<Other/>"), ("a/export.xml", Xml(Body))]);
+        var end = zip.Length - 22;
+        var list = BinaryPrimitives.ReadInt32LittleEndian(zip.AsSpan(end + 16));
+        void Set16(int at, int value) => BinaryPrimitives.WriteUInt16LittleEndian(zip.AsSpan(at), (ushort)value);
+        void Set32(int at, int value) => BinaryPrimitives.WriteInt32LittleEndian(zip.AsSpan(at), value);
+        switch (what)
+        {
+            case "disk number is the ZIP64 marker": Set16(end + 4, 0xFFFF); break;
+            case "disk of the list is the ZIP64 marker": Set16(end + 6, 0xFFFF); break;
+            case "another count on this disk": Set16(end + 8, 1); break;
+            case "count too high": Set16(end + 8, 3); Set16(end + 10, 3); break;
+            case "list too short": Set32(end + 12, end - list - 1); break;
+            case "list elsewhere": Set32(end + 16, list - 1); break;
+            case "comment that is not there": Set16(end + 20, 5); break;
+            case "bytes behind the end": zip = [.. zip, 0]; break;
+            case "two entries, one data":
+                var second = list + 46 + BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(list + 28)) + BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(list + 30));
+                Set32(second + 42, BinaryPrimitives.ReadInt32LittleEndian(zip.AsSpan(list + 42)));
+                break;
+        }
+        Assert.Equal((ImportStates.Failed, ImportRefused.Zip), await ReadWith(kit, owner, Svc<ImportRound>(kit), zip));
+    }
+
+    [Theory]
+    [InlineData("CDATA")]
+    [InlineData("long comment full of <")]
+    [InlineData("long instruction full of <")]
+    [InlineData("UTF-16")]
+    public async Task CDATA_and_endless_comments_are_refused_as_broken(string what)
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        // nothing that repeats, so the ratio is not what refuses it
+        var many = string.Concat(Enumerable.Range(0, 200_000).Select(i => "<" + i.ToString("x8", CultureInfo.InvariantCulture)));
+        var file = what switch
+        {
+            "CDATA" => Zip(Xml(Body + "<![CDATA[x]]>")),
+            "long comment full of <" => Zip(Xml(Body + "<!--" + many + "-->")),
+            "long instruction full of <" => Zip(Xml(Body + "<?made-up " + many + "?>")),
+            _ => Utf16(Xml(Body)),
+        };
+        Assert.Equal((ImportStates.Failed, ImportRefused.Broken), await ReadWith(kit, owner, Svc<ImportRound>(kit), file));
+
+        static byte[] Utf16(string xml)
+        {
+            var bytes = new MemoryStream();
+            using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using var writer = new StreamWriter(zip.CreateEntry("export.xml").Open(), Encoding.Unicode);
+                writer.Write(xml.Replace("UTF-8", "UTF-16"));
+            }
+            return bytes.ToArray();
+        }
+    }
+
+    [Fact]
+    public async Task Short_comments_and_instructions_are_read_over()
+    {
+        await using var kit = await Start();
+        var owner = await AddAsync(kit, "Owner");
+        var view = await ReadFile(kit, owner, Zip(Xml("<!-- <![CDATA[ a - b -- -> ? ---><?made-up a ? <![ ??>" + Body)));
+        Assert.Equal((ImportStates.Ready, 1), (view.State, view.Kinds.Single().New));
     }
 
     public static TheoryData<string, string> Refused => new() { { "not a zip", ImportRefused.Zip }, { "no health file", ImportRefused.NotHealth }, { "cut XML", ImportRefused.Broken }, { "DTD without end", ImportRefused.NotHealth }, { "bomb", ImportRefused.Ratio }, { "endless token", ImportRefused.Broken } };
@@ -390,7 +680,7 @@ public class ImportTests
         var path = Path.Combine(kit.DataFolder, "made-up.zip");
         var made = BigExport.Write(path, big ? 2190 : 60);
         await using var file = File.OpenRead(path);
-        var id = await Run(kit, owner, Svc<StartImport>(kit), new ImportUpload(file));
+        var id = await Run(kit, owner, Svc<StartImport>(kit), new ImportUpload(await Upload(kit, owner, file)));
         // the memory of the whole test process, watched while each step runs
         long heap = 0, resident = 0;
         using var process = Process.GetCurrentProcess();
