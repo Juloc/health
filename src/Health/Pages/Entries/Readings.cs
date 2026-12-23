@@ -5,16 +5,24 @@ namespace Health.Entries;
 /// <summary>How a value of the body is written and where it came from, for the pages of this app (Heute and the list of a kind): one place, so both read alike.</summary>
 internal static class Readings
 {
-    /// <summary>The words of the source of an entry, as a key of the texts: by hand, an import, or an account.</summary>
-    public static string SourceKey(string source)
+    /// <summary>The words of the source of a value, as a key of the texts: by hand, a file of Apple Health, or Google.</summary>
+    public static string SourceKey(string source) => source switch { "apple" => "source.apple", "google" => "source.google", _ => "source.hand" };
+
+    /// <summary>"Apple file · Watch": where a value came from, with the device or app where it is known.</summary>
+    public static void Source(ref Html h, string source, string? device)
     {
-        if (source == "hand") return "source.hand";
-        if (source.StartsWith("import", StringComparison.Ordinal)) return "source.import";
-        return "source.account";
+        h.T(SourceKey(source));
+        if (device is { Length: > 0 }) { h.Text(" · "); h.Text(device); }
+    }
+
+    /// <summary>The same as a part of a page.</summary>
+    public sealed class From(string source, string? device) : IComponent
+    {
+        public void Write(ref Html h) => Source(ref h, source, device);
     }
 
     /// <summary>"Today 07:10 · by hand": when and where from, the second line of a row.</summary>
-    public static IComponent Sub(EntryRow e) => new El(Tag.Span, new Moment(e.At), new Text(" · "), new T(SourceKey(e.Source)));
+    public static IComponent Sub(EntryRow e) => new El(Tag.Span, new Moment(e.At), new Text(" · "), new From(e.Source, e.SourceName));
 
     /// <summary>The value in the person's number format, in the unit of its kind: <c>78,4</c>, <c>7:10</c> for sleep, <c>121/79</c> for blood pressure.</summary>
     public static void Number(ref Html h, Kind kind, decimal value, decimal? value2)

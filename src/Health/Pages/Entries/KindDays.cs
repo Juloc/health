@@ -24,7 +24,7 @@ internal static class KindDays
             Lead = static (ref Html h, EntryRow e) => h.Clock(e.At),
             Sub = static (ref Html h, EntryRow e) =>
             {
-                h.T(Readings.SourceKey(e.Source));
+                Readings.Source(ref h, e.Source, e.SourceName);
                 if (e.Note.Length > 0) { h.Text(" · "); h.Text(e.Note); }
             },
             Link = canWrite ? (ref Html h, EntryRow e) =>

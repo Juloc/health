@@ -75,6 +75,8 @@ public sealed class TrainingPage(ListWorkouts list, Zones zones, TimeProvider? c
             Sub = static (ref Html h, Workout w) =>
             {
                 h.Clock(w.At);
+                h.Text(" · ");
+                Readings.Source(ref h, w.Source, w.SourceName);
                 if (w.Distance is { } metres) { h.Text(" · "); WorkoutText.Distance(ref h, metres); }
                 if (w.Note.Length > 0) { h.Text(" · "); h.Text(w.Note); }
             },

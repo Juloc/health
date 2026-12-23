@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using Base.Core;
 using Base.Ui;
 using Health.Entries;
@@ -31,7 +32,15 @@ public static class WorkoutTypes
 }
 
 /// <summary>One stored training. <see cref="Distance"/> is in metres, null when none was written.</summary>
-public sealed record Workout(Guid Id, string Type, DateTimeOffset At, DateOnly Day, int Minutes, int? Distance, string Note, int Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+public sealed record Workout(Guid Id, string Type, DateTimeOffset At, DateOnly Day, int Minutes, int? Distance, string Note, int Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
+{
+    /// <summary>Where it came from: <c>hand</c>, <c>apple</c> or <c>google</c>.</summary>
+    public string Source { get; init; } = "hand";
+
+    /// <summary>The device or app of a fetched training, where known; for the pages alone (a name out of a file).</summary>
+    [JsonIgnore]
+    public string? SourceName { get; init; }
+}
 
 /// <summary>
 /// What the form of a training posts or a tool is given, as typed: the type, the minutes, the distance in kilometres, the local day (yyyy-MM-dd) and time (HH:mm) of the start and the note. It checks itself (<see cref="Clean"/>) and names every wrong

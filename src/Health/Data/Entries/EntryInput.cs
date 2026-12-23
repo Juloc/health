@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Globalization;
 using Base.Core;
 
@@ -71,7 +72,12 @@ public sealed record EntryInput(string Kind, string Value, string? Value2 = null
 }
 
 /// <summary>One stored entry.</summary>
-public sealed record EntryRow(Guid Id, string Kind, DateTimeOffset At, DateOnly Day, decimal Value, decimal? Value2, string Source, string Note, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid? CreatedBy, Guid? UpdatedBy);
+public sealed record EntryRow(Guid Id, string Kind, DateTimeOffset At, DateOnly Day, decimal Value, decimal? Value2, string Source, string Note, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid? CreatedBy, Guid? UpdatedBy)
+{
+    /// <summary>The device or app a fetched value came from, where known. A name out of a file: not part of a tool's answer, the pages alone show it.</summary>
+    [JsonIgnore]
+    public string? SourceName { get; init; }
+}
 
 /// <summary>What Heute shows for one kind: the newest entry and the values of the last seven entries, oldest first, for the spark (blood pressure: the systolic).</summary>
 public sealed record KindToday(Kind Kind, EntryRow Latest, IReadOnlyList<double> Recent);
