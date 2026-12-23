@@ -54,10 +54,14 @@ internal static class Staging
         var order = byTime ? "at, until, source, seq" : "rank, source, at, until, seq";
         await using var command = new NpgsqlCommand($"select type, at, until, day, value, value2, rank, source from import_raw where kind = $1 order by {order}", connection);
         command.Parameters.Add(new NpgsqlParameter { Value = kind });
+        // the driver's own 30 s would end the sort of a large file; the run's time limit and the transaction's bound it
+        command.CommandTimeout = 0;
         await using var reader = await command.ExecuteReaderAsync(ct);
         Raw? held = null;
         while (await reader.ReadAsync(ct))
         {
+            // rows that are buffered are given without a look at the token
+            ct.ThrowIfCancellationRequested();
             var next = new Raw(reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetFieldValue<DateTimeOffset>(1), reader.GetFieldValue<DateTimeOffset>(2), reader.GetFieldValue<DateOnly>(3),
                 reader.GetDecimal(4), reader.IsDBNull(5) ? null : reader.GetDecimal(5), reader.GetInt16(6), reader.IsDBNull(7) ? null : reader.GetString(7));
             if (held is not null && (held.At != next.At || held.Until != next.Until || held.Source != next.Source)) yield return held;

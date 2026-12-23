@@ -240,4 +240,5 @@ err.import.zip = Das ist keine lesbare ZIP-Datei.
 err.import.not_health = Das ist kein Export aus Apple Health.
 err.import.broken = Die Export-Datei ist beschädigt.
 err.import.restart = Der Server wurde beim Lesen neu gestartet. Lade die Datei bitte noch einmal hoch.
+err.import.timeout = Das Lesen der Datei hat zu lange gedauert.
 err.import.failed = Die Datei konnte nicht gelesen werden.

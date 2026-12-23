@@ -9,13 +9,21 @@ public static class ImportStates
 /// <summary>A file that is not taken, with the stable code of the reason. The message is the code: nothing of the file goes into a log or an error.</summary>
 public sealed class ImportRefused(string code) : Exception(code)
 {
-    public const string TooLarge = "import.too_large", Ratio = "import.ratio", Zip = "import.zip", NotHealth = "import.not_health", Broken = "import.broken", Restart = "import.restart", Failed = "import.failed";
+    public const string TooLarge = "import.too_large", Ratio = "import.ratio", Zip = "import.zip", NotHealth = "import.not_health", Broken = "import.broken", Restart = "import.restart", Failed = "import.failed", Timeout = "import.timeout";
 
     public string Code { get; } = code;
 }
 
-/// <summary>The limits of a file: the upload, what comes out of the ZIP, unpacked bytes for each byte of the ZIP, the size of the list of the ZIP and the records that are kept.</summary>
-public sealed record ImportLimits(long MaxUpload = 500L * 1024 * 1024, long MaxUnpacked = 6L * 1024 * 1024 * 1024, int MaxRatio = 200, int MaxDirectoryBytes = 8 * 1024 * 1024, int MaxRecords = 8_000_000);
+/// <summary>The limits of a file: the upload, what comes out of the ZIP, unpacked bytes for each byte of the ZIP, the size of the list of the ZIP , the records that are kept and the items the rules make of them (bounds the memory of a run, its preview and its taking).</summary>
+public sealed record ImportLimits(long MaxUpload = 500L * 1024 * 1024, long MaxUnpacked = 6L * 1024 * 1024 * 1024, int MaxRatio = 200, int MaxDirectoryBytes = 8 * 1024 * 1024, int MaxRecords = 8_000_000,
+    int MaxItems = 200_000)
+{
+    /// <summary>How long one run may take.</summary>
+    public TimeSpan MaxRun { get; init; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>How often a run looks whether it is still wanted (cancelled, the account removed).</summary>
+    public TimeSpan Watch { get; init; } = TimeSpan.FromSeconds(2);
+}
 
 /// <summary>A point of a line: a day, its value and, for blood pressure, the lower one.</summary>
 public sealed record ImportPoint(DateOnly Day, decimal Value, decimal? Value2);
