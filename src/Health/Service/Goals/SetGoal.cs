@@ -16,6 +16,7 @@ public sealed class SetGoal(RowSeal seal) : Service<GoalInput, None>
     protected override async ValueTask<Result<None>> Run(Call<GoalInput> c)
     {
         var goal = c.In.Clean().Goal;
+        if (await GoalColumns.UnreadableAsync(c.Tx, seal, c.UserId, goal.Kind, c.Ct)) return Error.Conflict("value.unreadable", "This goal cannot be read, so it is not changed.");
         await c.Tx.ExecAsync("""
             insert into goals (user_id, kind, direction, sealed, created_by, updated_by) values ($1, $2, $3, $4, $1, $1)
             on conflict (user_id, kind) do update set direction = excluded.direction, sealed = excluded.sealed, target = null, target2 = null, updated_at = now(), updated_by = $1

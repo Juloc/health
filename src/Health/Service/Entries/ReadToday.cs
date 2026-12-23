@@ -45,7 +45,7 @@ public sealed class ReadToday(Zones zones, RowSeal seal, TimeProvider? clock = n
             select g.sealed, g.target, w.*
             from (select 1) s
             left join goals g on g.user_id = $1 and g.kind = $3
-            left join lateral (select {WorkoutColumns.List} from workouts where user_id = $1 and deleted_at is null and day >= $2::date and day <= $2::date + 6) w on true
+            left join lateral (select {WorkoutColumns.List} from workouts where user_id = $1 and deleted_at is null and day >= $2::date and day <= $2::date + 6 order by started_at desc limit {WorkoutColumns.WeekMost}) w on true
             order by w.started_at desc
             """, r => (Goal: WorkoutColumns.Goal(r, seal, person), Workout: r.IsDBNull(2) ? null : WorkoutColumns.Row(r, seal, person, 2)),
             c.Ct, c.UserId, Week.Monday(day), WorkoutGoalInput.Key);

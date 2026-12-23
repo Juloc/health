@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Service;
 using Health.Entries;
+using Health.Goals;
 using Health.Sealing;
 
 namespace Health.Workouts;
@@ -15,6 +16,7 @@ public sealed class SetWorkoutGoal(RowSeal seal) : Service<WorkoutGoalInput, Non
 
     protected override async ValueTask<Result<None>> Run(Call<WorkoutGoalInput> c)
     {
+        if (await GoalColumns.UnreadableAsync(c.Tx, seal, c.UserId, WorkoutGoalInput.Key, c.Ct)) return Error.Conflict("value.unreadable", "This goal cannot be read, so it is not changed.");
         await c.Tx.ExecAsync("""
             insert into goals (user_id, kind, direction, sealed, created_by, updated_by) values ($1, $2, 'at_least', $3, $1, $1)
             on conflict (user_id, kind) do update set sealed = excluded.sealed, target = null, target2 = null, updated_at = now(), updated_by = $1

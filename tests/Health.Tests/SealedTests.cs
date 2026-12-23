@@ -345,6 +345,10 @@ public class SealedTests
         var goals = await Run(kit, owner, Svc<ListGoals>(kit), default(None));
         Assert.True(Assert.Single(goals, g => g.Kind == "steps").Unreadable);
         Assert.False(Assert.Single(goals, g => g.Kind == "weight").Unreadable);
+        // a goal that cannot be opened is not written over by a new one, but it can be removed and set again
+        var kept = await Texts(db, "select sealed from goals where user_id = $1 and kind = 'steps'", owner.Id);
+        Assert.Equal("value.unreadable", (await RunAsync(kit, owner, Svc<SetGoal>(kit), new GoalInput("steps", "at_least", "9000"))).Error?.Code);
+        Assert.Equal(kept, await Texts(db, "select sealed from goals where user_id = $1 and kind = 'steps'", owner.Id));
         var medicines = await Run(kit, owner, Svc<ListMedications>(kit), default(None));
         Assert.Equal([("first-medicine", false), ("", true)], medicines.Select(m => (m.Name, m.Unreadable)));
         var week = await Run(kit, owner, Svc<ListWorkouts>(kit), new WorkoutQuery());

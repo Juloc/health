@@ -6,6 +6,9 @@ namespace Health.Workouts;
 /// <summary>The columns every read of a training asks for, written once. Every read also says <c>deleted_at is null</c>: what is in the bin is not read (decision 484).</summary>
 internal static class WorkoutColumns
 {
+    /// <summary>How much training of one week is opened and added up at most: far more than anybody does, so a strange import never makes a page slow.</summary>
+    public const int WeekMost = 500;
+
     public const string List = "id, type, started_at, day, minutes, distance_m, note, version, created_at, updated_at, source, source_name, sealed";
 
     public static Func<NpgsqlDataReader, Workout> Row(RowSeal seal, Guid person) => r => Row(r, seal, person, 0);
