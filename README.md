@@ -14,6 +14,7 @@ Gesundheit is your own health record, kept on your own server: body values, trai
 - **Set a weekly goal for training.** At least so many minutes a week. "Training" shows the week against it, and "Heute" shows a ring for it.
 - **Set your own goals.** For any kind: at least, at most or around a number (steps and water per day). The page of the kind says the goal in words; with a goal for steps or water, "Heute" shows a ring for today.
 - **Let your AI help.** An AI you connect (Settings, Access tokens) can record, list, sum up, change and delete your values, record your training, set your goals, add and tick your routines and keep your medicines and intakes like you can; writing and deleting ask you first unless you free them.
+- **Bring your values from Apple Health.** "Sources" takes the export file from your iPhone (Health app, your picture, "Export All Health Data"). You see first what is in it: how many values are new, from when and from which devices, and you choose the kinds. Nothing is added twice, what you typed stays, and for 30 days an import can be taken back. The file is deleted after it is read. Every value says where it came from.
 - **Keep it private.** Every value belongs to the person who wrote it.
 - **Use it like an app.** Install it on the home screen of your phone; it follows your light or dark setting and speaks German and English.
 
