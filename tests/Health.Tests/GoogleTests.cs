@@ -226,8 +226,7 @@ public class GoogleTests
         Assert.Equal([(Ago(2), 57m, "google")], await w.ValuesAsync(w.Anna, "pulse"));
 
         // and what the person typed before both
-        var added = await CallAsync(w.Kit, w.Anna, "add_entry", new { kind = "steps", value = "500", date = Ago(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
-        Assert.False(added.IsError, added.Body?.ToJsonString());
+        Assert.True((await RunAsync(w.Kit, w.Anna, Svc<AddEntry>(w.Kit), new EntryInput(Kinds.Steps, "500", Date: Ago(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Time: "12:00"))).Ok);
         await w.AgainAsync(w.Anna);
         Assert.Equal((Ago(2), 500m, "hand"), (await w.ValuesAsync(w.Anna, "steps"))[0]);
         Assert.DoesNotContain(await w.ValuesAsync(w.Anna, "steps"), v => v.Day == Ago(2) && v.Source != "hand");
@@ -591,8 +590,9 @@ public class GoogleTests
         await w.RunAsync();                                    // not due
         Assert.Equal(2, await LiveAsync(w, "steps"));
 
-        var fetch = await CallAsync(w.Kit, w.Anna, "fetch_now");
-        Assert.False(fetch.IsError, fetch.Body?.ToJsonString());
+        // through the tool door a write waits for the person's yes; the service is what the door runs after it
+        Assert.Equal("approval_needed", P((await CallAsync(w.Kit, w.Anna, "fetch_now")).Body, "error")?.GetValue<string>());
+        Assert.True((await RunAsync(w.Kit, w.Anna, Svc<FetchNow>(w.Kit), new None())).Ok);
         await w.RunAsync();
         Assert.Equal(3, await LiveAsync(w, "steps"));
         var again = await RunAsync(w.Kit, w.Anna, Svc<FetchNow>(w.Kit), new None());
@@ -607,7 +607,10 @@ public class GoogleTests
         Assert.Equal(Danger.Routine, Svc<FetchNow>(w.Kit).Info.Danger);
         Assert.Equal(Danger.Dangerous, Svc<DisconnectGoogle>(w.Kit).Info.Danger);
         foreach (var never in new[] { "finish_google", "finish_outside_connect", "connect_google", "disconnect_outside", "set_google_kinds" })
-            Assert.True((await CallAsync(w.Kit, w.Anna, never)).IsError, never);
+        {
+            var (refused, answer) = await CallAsync(w.Kit, w.Anna, never);
+            Assert.True(refused && P(answer, "error")?.GetValue<string>() != "approval_needed", $"{never}: {answer?.ToJsonString()}");
+        }
     }
 
     [Fact]
