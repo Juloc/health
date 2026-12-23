@@ -13,7 +13,7 @@ internal sealed class ImportTaken(ImportView view) : IComponent
             rows.Add(new ListRow(SourceText.Tile(kind.Kind, null), new T(SourceText.NameKey(kind.Kind)), null, new Text(SourceText.Count(h, "apple.values", kind.New))));
         var body = new List<IComponent>();
         var total = SourceText.Count(h, "apple.values", view.Kinds.Sum(k => k.New));
-        body.Add(new El(Tag.P, new Text(view is { From: { } from, To: { } to } ? total + " · " + SourceText.Period(h, from, to) : total)).Class("muted"));
+        body.Add(new QuietLine(Ic.Info, new Text(view is { From: { } from, To: { } to } ? total + " · " + SourceText.Period(h, from, to) : total)));
         body.Add(new RowList(rows) { Variant = ListVariant.Rows });
         new Card("import.taken_title", [.. body]).Write(ref h);
     }
