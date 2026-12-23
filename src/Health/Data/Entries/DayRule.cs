@@ -1,12 +1,12 @@
 namespace Health.Entries;
 
 /// <summary>
-/// The one rule for the counted kinds (steps, water): several sources may be stored for a day, ONE of them counts, hand before google before apple, so no sum is ever doubled. Every read that lists or sums entries says
-/// <see cref="Counts"/>. The text is made from the catalogue alone; nothing a person typed is in it.
+/// The one rule for the kinds with one value a day (the counted kinds steps and water, the night's sleep and the resting pulse): several sources may be stored for a day, ONE of them counts, hand before google before apple, so no sum
+/// is ever doubled and no night stands twice. Every read that lists or sums entries says <see cref="Counts"/>. The text is made from the catalogue alone; nothing a person typed is in it.
 /// </summary>
 public static class DayRule
 {
-    private static readonly string Counted = string.Join(", ", Kinds.All.Where(k => k.PerDay).Select(k => $"'{k.Key}'"));
+    private static readonly string Counted = string.Join(", ", Kinds.All.Where(k => k.PerDay || k.Key is Kinds.Sleep or Kinds.Pulse).Select(k => $"'{k.Key}'"));
 
     private static string Rank(string column) => $"case {column} when 'hand' then 0 when 'google' then 1 else 2 end";
 
