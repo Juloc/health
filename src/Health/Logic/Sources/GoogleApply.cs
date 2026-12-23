@@ -144,7 +144,8 @@ internal static class GoogleApply
             (value, source, note, unreadable) = (part?.Value, part?.Source, part?.Note, part is null);
         }
         DateTimeOffset? deleted = r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), undone = r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10);
-        return new Held(id, r.IsDBNull(1) ? null : r.GetString(1), r.GetFieldValue<DateTimeOffset>(2).ToUniversalTime(), r.GetFieldValue<DateOnly>(3), value, distance, source, note, r.GetString(8),
+        // a row typed by hand has no identity
+        return new Held(id, r.IsDBNull(1) ? null : r.GetString(1), r.GetFieldValue<DateTimeOffset>(2).ToUniversalTime(), r.GetFieldValue<DateOnly>(3), value, distance, source, note, r.IsDBNull(8) ? "" : r.GetString(8),
             deleted is not null, deleted is not null && deleted == undone, r.GetBoolean(11), unreadable);
     };
 }

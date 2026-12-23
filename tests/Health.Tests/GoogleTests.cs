@@ -741,6 +741,7 @@ public class GoogleTests
         a.Exercise.Add(FakeHealth.ExercisePoint(At(Ago(1), 8), 30, name: "other"));          // on its own: it comes
         await w.AgainAsync(w.Anna);
 
+        Assert.Null(await ErrorAsync(w));
         Assert.Equal(3, await TrainingsAsync(w));
     }
 
