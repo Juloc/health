@@ -391,29 +391,34 @@ public class ImportTests
         var made = BigExport.Write(path, big ? 2190 : 60);
         await using var file = File.OpenRead(path);
         var id = await Run(kit, owner, Svc<StartImport>(kit), new ImportUpload(file));
+        // the memory of the whole test process, watched while each step runs
         long heap = 0, resident = 0;
         using var process = Process.GetCurrentProcess();
-        var clock = Stopwatch.StartNew();
-        var reading = Task.Run(() => Svc<ImportRound>(kit).RunAsync(Ct), Ct);
-        while (!reading.IsCompleted)
+        async Task<double> Watched(Func<Task> step)
         {
-            heap = Math.Max(heap, GC.GetTotalMemory(false));
-            process.Refresh();
-            resident = Math.Max(resident, process.WorkingSet64);
-            await Task.WhenAny(reading, Task.Delay(50, Ct));
+            var clock = Stopwatch.StartNew();
+            var running = Task.Run(step, Ct);
+            do
+            {
+                heap = Math.Max(heap, GC.GetTotalMemory(false));
+                process.Refresh();
+                resident = Math.Max(resident, process.WorkingSet64);
+                await Task.WhenAny(running, Task.Delay(20, Ct));
+            }
+            while (!running.IsCompleted);
+            await running;
+            return clock.Elapsed.TotalSeconds;
         }
-        await reading;
-        var readSeconds = clock.Elapsed.TotalSeconds;
-        clock.Restart();
-        var view = await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(id));
-        var previewSeconds = clock.Elapsed.TotalSeconds;
+
+        ImportView view = null!;
+        IReadOnlyDictionary<string, int> counts = null!;
+        var readSeconds = await Watched(() => Svc<ImportRound>(kit).RunAsync(Ct));
+        var previewSeconds = await Watched(async () => view = await Run(kit, owner, Svc<ReadImport>(kit), new ImportQuery(id)));
         Assert.Equal((ImportStates.Ready, (string?)null), (view.State, view.Error));
         Assert.Equal(["bp", "pulse", "sleep", "steps", "water", "weight", "workout"], view.Kinds.Select(k => k.Kind));
-        clock.Restart();
-        var counts = await Run(kit, owner, Svc<TakeImport>(kit), new TakeRequest(id));
-        var takeSeconds = clock.Elapsed.TotalSeconds;
+        var takeSeconds = await Watched(async () => counts = await Run(kit, owner, Svc<TakeImport>(kit), new TakeRequest(id)));
         Assert.Equal(view.Kinds.Sum(k => k.New), counts.Values.Sum());
         TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"records {made.Records}, XML {made.Bytes / 1048576} MB, ZIP {new FileInfo(path).Length / 1048576} MB; read {readSeconds:0.0} s, preview {previewSeconds:0.0} s, take {takeSeconds:0.0} s; managed heap at most {heap / 1048576} MB, working set of the test process at most {resident / 1048576} MB (peak {process.PeakWorkingSet64 / 1048576} MB); rows {string.Join(", ", counts.Select(c => c.Key + " " + c.Value))}"));
+            $"records {made.Records}, XML {made.Bytes / 1048576} MB, ZIP {new FileInfo(path).Length / 1048576} MB; read {readSeconds:0.0} s, preview {previewSeconds:0.0} s, take {takeSeconds:0.0} s; managed heap at most {heap / 1048576} MB, working set of the test process at most {resident / 1048576} MB; rows {string.Join(", ", counts.Select(c => c.Key + " " + c.Value))}"));
     }
 }

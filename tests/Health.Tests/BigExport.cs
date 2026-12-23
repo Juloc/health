@@ -42,7 +42,7 @@ internal static class BigExport
             var day = first.AddDays(d);
             for (var i = 0; i < 80; i++) Line(Quantity("StepCount", day.AddHours(7).AddMinutes(i * 10), day.AddHours(7).AddMinutes(i * 10 + 8), random.Next(5, 300), "count", Watch));
             for (var i = 0; i < 60; i++) Line(Quantity("StepCount", day.AddHours(7).AddMinutes(i * 13), day.AddHours(7).AddMinutes(i * 13 + 9), random.Next(5, 300), "count", Phone));
-            for (var i = 0; i < 300; i++) Line(Quantity("HeartRate", day.AddMinutes(i * 4), day.AddMinutes(i * 4), random.Next(50, 160), "count/min", Watch));
+            for (var i = 0; i < 360; i++) Line(Quantity("HeartRate", day.AddMinutes(i * 4), day.AddMinutes(i * 4), random.Next(50, 160), "count/min", Watch));
             for (var i = 0; i < 24; i++)
                 Line(Record("HKCategoryTypeIdentifierSleepAnalysis", day.AddHours(-1).AddMinutes(i * 18), day.AddHours(-1).AddMinutes(i * 18 + 18),
                     "HKCategoryValueSleepAnalysis" + (i % 7 == 0 ? "Awake" : i % 3 == 0 ? "AsleepDeep" : "AsleepCore"), "", Watch));
