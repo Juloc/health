@@ -235,10 +235,16 @@ public partial class SourcesTests
         Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
         Assert.Contains("Es wurde keine Datei gewählt.", said);
 
+        Assert.DoesNotContain("export.zip", said);
         var (made, _) = await Send(kit, Request(HttpMethod.Post, "/quellen/upload", owner, File(token, new ByteArrayContent("no zip"u8.ToArray()))));
         await Read(kit);
         Assert.Contains("keine lesbare ZIP-Datei", (await Get(kit, owner, made.Headers.Location!.OriginalString)).Body);
         Assert.Contains("keine lesbare ZIP-Datei", (await Get(kit, owner, "/quellen")).Body);
+        // a second file while a run is open is refused with its sentence
+        await Upload(kit, owner, token);
+        var (busy, why) = await Send(kit, Request(HttpMethod.Post, "/quellen/upload", owner, File(token, new ByteArrayContent(Export()))));
+        Assert.Equal(HttpStatusCode.Conflict, busy.StatusCode);
+        Assert.Contains("Ein Import ist schon offen.", why);
 
         var codes = typeof(ImportRefused).GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!)
             .Append("import.running").Append("import.no_file").ToList();
