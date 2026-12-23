@@ -666,6 +666,34 @@ public class GoogleTests
 
     private static Task<long> TrainingsAsync(GoogleWorld w) => w.CountAsync("select count(*) from workouts where user_id = $1 and deleted_at is null", w.Anna.Id);
 
+    /// <summary>Two accounts, one after the other, each disconnected to the bin; both hold the day two days back and a run at that time.</summary>
+    private static async Task<GoogleWorld> TwoAccountsBinnedAsync()
+    {
+        var w = await ConnectedAsync();
+        await w.RunAsync();
+        Assert.True((await RunAsync(w.Kit, w.Anna, Svc<DisconnectGoogle>(w.Kit), new GoogleDisconnect("bin"))).Ok);
+        var b = w.Google.Account("account-b");
+        b.Steps[Ago(2)] = 111;
+        b.Steps[Ago(1)] = 222;
+        b.Exercise.Add(FakeHealth.ExercisePoint(At(Ago(2), 17, 10), 30, "RUNNING", name: "b1"));
+        Assert.True((await w.ConnectAsync(w.Anna, "account-b")).Ok);
+        await w.RunAsync();
+        Assert.True((await RunAsync(w.Kit, w.Anna, Svc<DisconnectGoogle>(w.Kit), new GoogleDisconnect("bin"))).Ok);
+        return w;
+    }
+
+    [Fact]
+    public async Task Restoring_after_two_accounts_brings_every_day_and_training_back_once()
+    {
+        await using var w = await TwoAccountsBinnedAsync();
+        Assert.True((await RunAsync(w.Kit, w.Anna, Svc<RestoreGoogleValues>(w.Kit), new None())).Ok);
+
+        // the later account first; the former one fills only what is still empty
+        Assert.Equal([(Ago(1), 222m, "google"), (Ago(2), 111m, "google"), (Ago(40), 4321m, "google")], await w.ValuesAsync(w.Anna, "steps"));
+        Assert.Equal([(Ago(2), 81.4m, "google")], await w.ValuesAsync(w.Anna, "weight"));
+        Assert.Equal(1, await TrainingsAsync(w));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
