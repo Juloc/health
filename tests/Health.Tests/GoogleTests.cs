@@ -157,6 +157,24 @@ public class GoogleTests
     }
 
     [Fact]
+    public async Task A_training_two_devices_recorded_is_one_also_when_the_better_one_arrives_later()
+    {
+        await using var w = await ConnectedAsync(fill: w => w.Google.Account("account-a").Exercise.Add(FakeHealth.ExercisePoint(At(Ago(2), 17), 30, device: "Made-up phone", name: "p1")));
+        await w.RunAsync();
+        var watch = FakeHealth.ExercisePoint(At(Ago(2), 17, 2), 31, "RUNNING", 5000, name: "w1");
+        watch["dataSource"] = FakeHealth.Source("Made-up watch");
+        var phone = w.Google.Account("account-a").Exercise[0];
+        phone["dataSource"] = FakeHealth.Source("Made-up phone", "PHONE");
+        w.Google.Account("account-a").Exercise.Add(watch);
+        await w.AgainAsync(w.Anna);
+        Assert.Equal(1, await w.CountAsync("select count(*) from workouts where user_id = $1 and deleted_at is null", w.Anna.Id));
+        await w.AgainAsync(w.Anna);
+        Assert.Equal(1, await w.CountAsync("select count(*) from workouts where user_id = $1 and deleted_at is null", w.Anna.Id));
+        var (_, workouts) = await CallAsync(w.Kit, w.Anna, "list_workouts");
+        Assert.Contains("5000", workouts!.ToJsonString());
+    }
+
+    [Fact]
     public async Task A_row_that_cannot_be_opened_is_never_written_over_and_counts_as_nothing()
     {
         await using var w = await ConnectedAsync();

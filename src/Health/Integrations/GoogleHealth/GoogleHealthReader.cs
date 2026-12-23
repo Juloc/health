@@ -208,10 +208,10 @@ internal sealed class GoogleHealthReader(Guid person, TimeZoneInfo zone, DateTim
             var key = Name(point) is { } name
                 ? Key(GoogleKinds.Workout, name, "", "")
                 : Key(GoogleKinds.Workout, origin.Name, start.UtcTicks.ToString(CultureInfo.InvariantCulture), end.UtcTicks.ToString(CultureInfo.InvariantCulture));
-            found.Seen.Add(key);
             var seconds = Duration(Get(exercise, "activeDuration")) ?? (end - start);
             var minutes = Math.Round((decimal)seconds.TotalMinutes, 0, MidpointRounding.AwayFromZero);
-            if (minutes < 1 || minutes > Workouts.WorkoutInput.MinutesMax || start > now.AddDays(1)) continue;
+            // one Google holds but the app does not take is not gone
+            if (minutes < 1 || minutes > Workouts.WorkoutInput.MinutesMax || start > now.AddDays(1)) { found.Seen.Add(key); continue; }
             var metres = Number(Get(Get(exercise, "metricsSummary"), "distanceMillimeters")) is { } mm ? Math.Round(mm / 1000m, 0, MidpointRounding.AwayFromZero) : 0m;
             int? distance = metres >= 1 && metres <= Workouts.WorkoutInput.KmMax * 1000m ? (int)metres : null;
             sessions.Add((new(GoogleKinds.Workout, TypeOf(Text(Get(exercise, "exerciseType"))), day, start, minutes, distance, origin.Name, key), end, origin.Rank));
@@ -222,6 +222,8 @@ internal sealed class GoogleHealthReader(Guid person, TimeZoneInfo zone, DateTim
             if (kept.Any(k => Overlaps(k.Start, k.End, item.At, end))) continue;
             kept.Add((item.At, end));
             found.Items.Add(item);
+            // only the one that counts is held: a recording that another one replaces later goes, so nothing stands twice
+            found.Seen.Add(item.Key);
         }
         return found.Done();
     }
