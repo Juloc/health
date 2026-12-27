@@ -1,6 +1,6 @@
 # health: plan (2026-12-11)
 
-Status: **plan, the owner answered the form on 2026-12-12; not built.** Nothing is built, no repository exists. Building starts only after the owner's yes. Earlier draft: [SCOPE-QUESTIONS.md](SCOPE-QUESTIONS.md) (its first form was never answered; the form of this plan replaces it). Mockups: `mockup-*.png` in this folder.
+Status: the plan of 2026-12-12; built except what [STATE.md](STATE.md) lists as open.
 
 ## What the app is for
 
@@ -10,7 +10,7 @@ It is a **record, not a doctor**: no diagnoses, no medical advice, no "your valu
 
 ## Boundary with the other apps
 
-Agreed between the two chiefs on 2026-11-27 (see `../life/HANDOVER.md` and `../life/docs/SCOPE-QUESTIONS.md`); the owner still confirms.
+Agreed between the two chiefs on 2026-11-27.
 
 | App | Owns | Gets from health |
 |---|---|---|
