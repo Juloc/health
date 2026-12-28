@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
 - The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.
 - The newest shared base (2.0.1-dev.135): one look with the other apps, back leads where you came from, and a refused permission says why.
 - Values, notes, medicines, goals and the names of devices are sealed in the database: a copy of the database alone reads nothing. The key is the file `secret.key` in the data folder; back up both together, and without the key the values are lost. What was there before is sealed at the first start. If the key does not fit the data, the app says so on one page and changes nothing.
