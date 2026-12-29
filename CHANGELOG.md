@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- New framework: calmer pages that no longer move while they load; in training the week stays between its arrows on a phone
 - Training on a phone: the week stays on one line between its arrows, also with a long date
 - Every page has one list of actions at every width, no press changes a page by script, dialogs are windows over the page, phone messages arrive at once
 - Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
