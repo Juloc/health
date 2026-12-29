@@ -1,3 +1,7 @@
 /* The app's own styles. The look comes from the base (tokens.css, base.css, pages.css); here stands only what is special to this app.
  * The colour of the app is ONE variable (COLOR-01): --accent-hue (an angle on the colour wheel, 0 to 360) or --accent-color (any colour, e.g. #00e5ff). */
 :root { --accent-color: #1f1f1f; }
+
+/* the week between its two arrows: one line at every width, a long date takes a second line of its own instead of pushing the arrow down */
+.week-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.week-line > :not(.btn) { min-width: 0; text-align: center; }

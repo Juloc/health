@@ -44,7 +44,7 @@ public sealed class TrainingPage(ListWorkouts list, Zones zones, TimeProvider? c
         var stepper = new El(Tag.Div,
             new LinkButton(Address(_week.AddDays(-7)), "workout.week.previous", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true },
             new El(Tag.Strong, new WeekName(_week)),
-            new LinkButton(Address(_week.AddDays(7)), "workout.week.next", ButtonKind.Quiet) { IconName = Ic.Right, IconOnly = true }).Class("cluster between");
+            new LinkButton(Address(_week.AddDays(7)), "workout.week.next", ButtonKind.Quiet) { IconName = Ic.Right, IconOnly = true }).Class("week-line");
         var total = _list.GoalMinutes is { } goal
             ? new NumberTrio(new TrioItem(new WorkoutText.Dial(_list.WeekMinutes, goal), new WorkoutText.Under(goal)))
             : new NumberTrio(new TrioItem(new WorkoutText.Total(_list.WeekMinutes), new T("workout.total")));
