@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Whoever loses access loses it here at once: devices, keys, links and what runs in the background
 - Nobody is reminded of an intake whose access has ended
 
 - The store entry starts the app without any Linux capability and without a way to gain one
