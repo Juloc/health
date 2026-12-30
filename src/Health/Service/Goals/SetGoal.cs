@@ -9,7 +9,7 @@ namespace Health.Goals;
 [Tool]
 public sealed class SetGoal(RowSeal seal) : Service<GoalInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override Error? Validate(GoalInput input) => input.Clean().Check.Error;
 

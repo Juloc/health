@@ -10,7 +10,7 @@ namespace Health.Medicines;
 [Tool]
 public sealed class AddMedication(RowSeal seal) : Service<MedicineInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteMedication) };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteMedication), GoesOut = false };
 
     protected override Error? Validate(MedicineInput input) => input.Clean().Check.Error;
 

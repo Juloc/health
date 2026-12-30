@@ -8,7 +8,7 @@ namespace Health.Routines;
 [Tool]
 public sealed class UntickRoutine(Zones zones, TimeProvider? clock = null) : Service<RoutineDay, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write);
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<RoutineDay> c)
     {

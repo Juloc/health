@@ -19,7 +19,7 @@ public sealed class RecordIntake(Zones zones, TimeProvider? clock = null) : Serv
 {
     public const int DaysBack = 7;
 
-    public override ServiceInfo Info => new(Op.Write, Perms.Write);
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<IntakeInput> c)
     {

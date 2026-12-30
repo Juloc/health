@@ -18,7 +18,7 @@ public sealed record RoutineChange(Guid Id, string? Name = null, int[]? Days = n
 [Tool]
 public sealed class UpdateRoutine : Service<RoutineChange, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<RoutineChange> c)
     {

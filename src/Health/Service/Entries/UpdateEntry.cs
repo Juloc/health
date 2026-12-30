@@ -20,7 +20,7 @@ public sealed record EntryChange(Guid Id, string? Value = null, string? Value2 =
 [Tool]
 public sealed class UpdateEntry(Zones zones, RowSeal seal) : Service<EntryChange, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<EntryChange> c)
     {

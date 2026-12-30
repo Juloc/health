@@ -12,7 +12,7 @@ namespace Health.Workouts;
 [Tool(Main = true)]
 public sealed class AddWorkout(Zones zones, RowSeal seal, TimeProvider? clock = null) : Service<WorkoutInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteWorkout) };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteWorkout), GoesOut = false };
 
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
 

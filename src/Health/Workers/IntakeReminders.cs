@@ -30,7 +30,7 @@ public sealed class IntakeReminderRound(NpgsqlDataSource db, Notifier notifier, 
               (select value::text from person_settings s where s.user_id = m.user_id and s.key = 'zone'),
               (select value::text from person_settings s where s.user_id = m.user_id and s.key = 'zone_device'),
               (select value::text from person_settings s where s.user_id = m.user_id and s.key = 'lang')
-            from medicines m join (select id as uid from users where state = 'active') u on u.uid = m.user_id
+            from medicines m join (select id as uid from users where state = 'active' and hub_ended_at is null) u on u.uid = m.user_id
             where m.deleted_at is null and m.active
             """, static r => new Row(r.GetGuid(6), MedicineColumns.Scheduled(r), Value(r, 7), Value(r, 8), Value(r, 9)), ct);
 

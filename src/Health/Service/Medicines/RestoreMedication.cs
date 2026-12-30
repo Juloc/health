@@ -9,7 +9,7 @@ namespace Health.Medicines;
 [Tool]
 public sealed class RestoreMedication(TimeProvider? clock = null) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteMedication) };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteMedication), GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
         await Bin.RestoreAsync(c.Tx, "medicines", c.In, c.UserId, (clock ?? TimeProvider.System).GetUtcNow(), c.Ct) ? new None() : Error.NotFound();

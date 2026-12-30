@@ -12,7 +12,7 @@ namespace Health.Entries;
 [Tool(Main = true)]
 public sealed class AddEntry(Zones zones, RowSeal seal, TimeProvider? clock = null) : Service<EntryInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteEntry) };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteEntry), GoesOut = false };
 
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
 

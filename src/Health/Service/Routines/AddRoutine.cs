@@ -8,7 +8,7 @@ namespace Health.Routines;
 [Tool]
 public sealed class AddRoutine : Service<RoutineInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteRoutine) };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteRoutine), GoesOut = false };
 
     protected override Error? Validate(RoutineInput input) => input.Clean().Check.Error;
 

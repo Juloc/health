@@ -25,7 +25,7 @@ public sealed record MedicationChange(Guid Id, string? Name = null, string[]? Ti
 [Tool]
 public sealed class UpdateMedication(RowSeal seal) : Service<MedicationChange, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<MedicationChange> c)
     {

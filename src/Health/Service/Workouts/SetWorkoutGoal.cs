@@ -10,7 +10,7 @@ namespace Health.Workouts;
 [Tool]
 public sealed class SetWorkoutGoal(RowSeal seal) : Service<WorkoutGoalInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override Error? Validate(WorkoutGoalInput input) => input.Clean().Check.Error;
 

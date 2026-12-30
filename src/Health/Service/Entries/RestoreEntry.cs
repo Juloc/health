@@ -8,7 +8,7 @@ namespace Health.Entries;
 [Tool]
 public sealed class RestoreEntry(TimeProvider? clock = null) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteEntry) };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteEntry), GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
         await Bin.RestoreAsync(c.Tx, "entries", c.In, c.UserId, (clock ?? TimeProvider.System).GetUtcNow(), c.Ct) ? new None() : Error.NotFound();

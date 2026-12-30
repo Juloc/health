@@ -9,7 +9,7 @@ namespace Health.Routines;
 [Tool]
 public sealed class RestoreRoutine(TimeProvider? clock = null) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteRoutine) };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Undo = typeof(DeleteRoutine), GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
         await Bin.RestoreAsync(c.Tx, "routines", c.In, c.UserId, (clock ?? TimeProvider.System).GetUtcNow(), c.Ct) ? new None() : Error.NotFound();

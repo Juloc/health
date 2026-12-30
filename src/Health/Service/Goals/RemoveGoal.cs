@@ -11,7 +11,7 @@ public sealed record GoalKind(string Kind);
 [Tool]
 public sealed class RemoveGoal : Service<GoalKind, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<GoalKind> c) =>
         await c.Tx.ExecAsync("delete from goals where user_id = $1 and kind = $2", c.Ct, c.UserId, c.In.Kind) > 0 ? new None() : Error.NotFound();

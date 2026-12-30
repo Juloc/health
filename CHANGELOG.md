@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Nobody is reminded of an intake whose access has ended
+
 - The store entry starts the app without any Linux capability and without a way to gain one
 
 - Several accounts on one computer: switch between them from the desk; every app shows only the person at the desk

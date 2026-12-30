@@ -8,7 +8,7 @@ namespace Health.Workouts;
 [Tool]
 public sealed class RemoveWorkoutGoal : Service<None, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<None> c) =>
         await c.Tx.ExecAsync("delete from goals where user_id = $1 and kind = $2", c.Ct, c.UserId, WorkoutGoalInput.Key) > 0 ? new None() : Error.NotFound();

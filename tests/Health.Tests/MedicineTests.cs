@@ -77,6 +77,18 @@ public class MedicineTests
     private static async Task<IReadOnlyList<(string Title, string Body, string Link)>> Told(AppKit kit, Person person) =>
         [.. await Svc<NpgsqlDataSource>(kit).QueryAsync("select title, body, coalesce(link, '') from notifications where user_id = $1", r => (r.GetString(0), r.GetString(1), r.GetString(2)), Ct, person.Id)];
 
+    [Fact]
+    public async Task Nobody_is_reminded_whose_access_has_ended()
+    {
+        var (kit, owner) = await Start();
+        await using var _ = kit;
+        await Add(kit, owner, "08:00");
+        await Svc<NpgsqlDataSource>(kit).ExecAsync("update users set hub_ended_at = now() where id = $1", Ct, owner.Id);
+        await Round(kit, "2027-01-11T07:05:00Z");       // 08:05 in Berlin
+        Assert.Equal(0, await Claims(kit));
+        Assert.Empty(await Told(kit, owner));
+    }
+
     [Theory]
     [InlineData("member")]
     [InlineData("admin")]

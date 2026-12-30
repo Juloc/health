@@ -22,7 +22,7 @@ public sealed record WorkoutChange(Guid Id, string? Type = null, string? Minutes
 [Tool]
 public sealed class UpdateWorkout(Zones zones, RowSeal seal) : Service<WorkoutChange, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, Perms.Write) { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<WorkoutChange> c)
     {
