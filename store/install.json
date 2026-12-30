@@ -6,7 +6,7 @@
   },
   "symbol": "activity",
   "image": "ghcr.io/juloc/health",
-  "compose": "services:\n  health:\n    image: {{image}}\n    pull_policy: missing\n    restart: unless-stopped\n    environment:\n      BASE_DB: ${DB_CONNECTION}\n      BASE_PROXY_TRUSTED: caddy\n    volumes:\n      - data:/data\n    networks:\n      - default\n      - proxy\n      - db-apps\nvolumes:\n  data:\nnetworks:\n  proxy:\n    external: true\n  db-apps:\n    external: true\n",
+  "compose": "services:\n  health:\n    image: {{image}}\n    pull_policy: missing\n    restart: unless-stopped\n    environment:\n      BASE_DB: ${DB_CONNECTION}\n      BASE_PROXY_TRUSTED: caddy\n    volumes:\n      - data:/data\n    networks:\n      - default\n      - proxy\n      - db-apps\n    security_opt:\n      - no-new-privileges:true\n    cap_drop:\n      - ALL\nvolumes:\n  data:\nnetworks:\n  proxy:\n    external: true\n  db-apps:\n    external: true\n",
   "service": "health",
   "port": 8080,
   "database": true,
